@@ -98,10 +98,23 @@ class DataStoreTest extends PluginTestBase {
     }
 
     @Test
+    void firstBootLoadSchedulesAutoSaveTask() throws Exception {
+        // On enable (first boot, no data.yml) the initial load() takes the
+        // early-return path - it must still schedule the periodic auto-save.
+        DataStore store = plugin.dataStore();
+        int taskId = readAutoSaveTaskId(store);
+        assertTrue(taskId >= 0, "first-boot load() must schedule an auto-save task");
+        assertTrue(server.getScheduler().getPendingTasks().stream()
+                        .anyMatch(t -> t.getTaskId() == taskId),
+                "auto-save task must be pending after first-boot load()");
+    }
+
+    @Test
     void secondLoadCancelsPreviousAutoSaveTask() throws Exception {
         // On enable, data.yml does not exist yet, so the initial load() takes
-        // the early-return path (no timer). Save first so both explicit loads
-        // below exercise the full path that re-registers the auto-save timer.
+        // the early-return path (which now also schedules a timer). Save first
+        // so both explicit loads below exercise the full path that re-registers
+        // the auto-save timer.
         DataStore store = plugin.dataStore();
         store.save();
 

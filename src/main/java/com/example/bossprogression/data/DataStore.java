@@ -45,6 +45,10 @@ public final class DataStore {
     /** Loads state from disk. Call once on enable. */
     public void load() {
         if (!file.exists()) {
+            // First boot: write default state, but still start the periodic
+            // auto-save timer - without this a fresh server would only ever
+            // save via the debounced markDirty path.
+            scheduleAutoSave();
             save();
             return;
         }
@@ -98,16 +102,7 @@ public final class DataStore {
             this.altarLocation = null;
         }
 
-        // Start periodic auto-save: cancel any task left over from a previous
-        // load (e.g. reload) first, otherwise every load would leak an extra
-        // parallel auto-save timer.
-        if (autoSaveTaskId != -1) {
-            Bukkit.getScheduler().cancelTask(autoSaveTaskId);
-            autoSaveTaskId = -1;
-        }
-        int minutes = plugin.configManager().getAutoSaveMinutes();
-        autoSaveTaskId = Bukkit.getScheduler().runTaskTimer(plugin, this::save,
-                minutes * 20L * 60L, minutes * 20L * 60L).getTaskId();
+        scheduleAutoSave();
 
         if (corrupted) {
             // Persist the fresh defaults so a valid data.yml exists again.
@@ -143,6 +138,22 @@ public final class DataStore {
         } catch (IOException e) {
             plugin.getLogger().log(java.util.logging.Level.SEVERE, "Failed to save data.yml", e);
         }
+    }
+
+    /**
+     * Starts the periodic auto-save task. Cancels any task left over from a
+     * previous load (e.g. reload) first, otherwise every load would leak an
+     * extra parallel auto-save timer. Called from both the first-boot and
+     * the regular load path.
+     */
+    private void scheduleAutoSave() {
+        if (autoSaveTaskId != -1) {
+            Bukkit.getScheduler().cancelTask(autoSaveTaskId);
+            autoSaveTaskId = -1;
+        }
+        int minutes = plugin.configManager().getAutoSaveMinutes();
+        autoSaveTaskId = Bukkit.getScheduler().runTaskTimer(plugin, this::save,
+                minutes * 20L * 60L, minutes * 20L * 60L).getTaskId();
     }
 
     /** Marks the store dirty and schedules a debounced save. */

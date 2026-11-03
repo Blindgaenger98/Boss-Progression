@@ -6,7 +6,10 @@ import org.bukkit.Location;
 import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Test;
 
+import java.io.File;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
@@ -116,6 +119,32 @@ class DataStoreTest extends PluginTestBase {
         long matchingSecond = pending.stream().filter(t -> t.getTaskId() == secondId).count();
         assertEquals(0, matchingFirst, "previous auto-save task must be cancelled");
         assertEquals(1, matchingSecond, "exactly one auto-save task must be pending");
+    }
+
+    @Test
+    void corruptDataFileQuarantinesAndUsesDefaults() throws Exception {
+        // Overwrite data.yml with invalid binary content (simulating crash corruption).
+        Path dataFile = plugin.getDataFile().toPath();
+        Files.write(dataFile, "not valid: [unclosed\n  {{{".getBytes());
+
+        // New store + load must not throw.
+        DataStore store = new DataStore(plugin);
+        store.load();
+
+        // Defaults applied: tier 0, no dead players, no altar.
+        assertEquals(0, store.getCurrentBossTier());
+        assertTrue(store.getDeadPlayers().isEmpty());
+        assertNull(store.getAltarLocation());
+
+        // Original corrupt file moved to .bak.
+        File bakFile = new File(plugin.getDataFile().getParentFile(), "data.yml.bak");
+        assertTrue(bakFile.exists(), "corrupt data.yml must be moved to data.yml.bak");
+
+        // A fresh valid data.yml is written with defaults.
+        assertTrue(plugin.getDataFile().exists(), "a valid data.yml must be re-created after quarantine");
+        byte[] content = Files.readAllBytes(plugin.getDataFile().toPath());
+        String yaml = new String(content);
+        assertTrue(yaml.contains("current_boss_tier: 0"), "re-created data.yml must contain tier 0");
     }
 
     private static int readAutoSaveTaskId(DataStore store) throws Exception {

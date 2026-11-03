@@ -8,9 +8,13 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Level;
 
 /**
  * Persists runtime state in {@code data.yml}:
@@ -44,28 +48,54 @@ public final class DataStore {
             save();
             return;
         }
-        yaml = YamlConfiguration.loadConfiguration(file);
-        this.currentBossTier = Math.max(0, yaml.getInt("current_boss_tier", 0));
-        this.deadPlayers.clear();
-        for (String s : yaml.getStringList("dead_players")) {
-            try {
-                deadPlayers.add(UUID.fromString(s));
-            } catch (IllegalArgumentException ignored) {
-                plugin.getLogger().warning("Ignoring invalid UUID in data.yml: " + s);
-            }
-        }
 
-        String worldName = yaml.getString("altar_location.world");
-        if (worldName != null) {
-            World world = Bukkit.getWorld(worldName);
-            if (world != null) {
-                this.altarLocation = new Location(world,
-                        yaml.getDouble("altar_location.x"),
-                        yaml.getDouble("altar_location.y"),
-                        yaml.getDouble("altar_location.z"),
-                        (float) yaml.getDouble("altar_location.yaw", 0.0),
-                        (float) yaml.getDouble("altar_location.pitch", 0.0));
+        boolean corrupted = false;
+        try {
+            // Use the throwing loadFromString instead of loadConfiguration(Reader):
+            // the latter swallows parse exceptions internally, so a corrupt file
+            // would silently fall back to an empty config and never trigger the
+            // quarantine path below.
+            yaml = new YamlConfiguration();
+            yaml.loadFromString(Files.readString(file.toPath(), StandardCharsets.UTF_8));
+            this.currentBossTier = Math.max(0, yaml.getInt("current_boss_tier", 0));
+            this.deadPlayers.clear();
+            for (String s : yaml.getStringList("dead_players")) {
+                try {
+                    deadPlayers.add(UUID.fromString(s));
+                } catch (IllegalArgumentException ignored) {
+                    plugin.getLogger().warning("Ignoring invalid UUID in data.yml: " + s);
+                }
             }
+
+            String worldName = yaml.getString("altar_location.world");
+            if (worldName != null) {
+                World world = Bukkit.getWorld(worldName);
+                if (world != null) {
+                    this.altarLocation = new Location(world,
+                            yaml.getDouble("altar_location.x"),
+                            yaml.getDouble("altar_location.y"),
+                            yaml.getDouble("altar_location.z"),
+                            (float) yaml.getDouble("altar_location.yaw", 0.0),
+                            (float) yaml.getDouble("altar_location.pitch", 0.0));
+                }
+            }
+        } catch (Exception e) {
+            // Corrupt data.yml (e.g. written mid-crash): quarantine it to
+            // data.yml.bak and start with defaults so the plugin can still boot.
+            corrupted = true;
+            plugin.getLogger().log(Level.SEVERE,
+                    "Corrupt data.yml detected - quarantining to data.yml.bak and starting with defaults", e);
+            File backup = new File(file.getParentFile(), file.getName() + ".bak");
+            try {
+                Files.move(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException moveFailure) {
+                plugin.getLogger().log(Level.SEVERE,
+                        "Failed to quarantine corrupt data.yml to " + backup, moveFailure);
+            }
+            this.yaml = null;
+            this.currentBossTier = 0;
+            this.deadPlayers.clear();
+            this.altarLocation = null;
         }
 
         // Start periodic auto-save: cancel any task left over from a previous
@@ -78,6 +108,11 @@ public final class DataStore {
         int minutes = plugin.configManager().getAutoSaveMinutes();
         autoSaveTaskId = Bukkit.getScheduler().runTaskTimer(plugin, this::save,
                 minutes * 20L * 60L, minutes * 20L * 60L).getTaskId();
+
+        if (corrupted) {
+            // Persist the fresh defaults so a valid data.yml exists again.
+            save();
+        }
 
         plugin.getLogger().info(String.format("Loaded data: tier=%d, deadPlayers=%d, altar=%s",
                 currentBossTier, deadPlayers.size(),

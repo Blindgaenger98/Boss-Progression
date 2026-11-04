@@ -10,7 +10,9 @@ import org.bukkit.entity.EntityType;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 
 /**
@@ -194,6 +196,17 @@ public final class ConfigManager {
         }
 
         tiers.sort((a, b) -> Integer.compare(a.tierNumber(), b.tierNumber()));
+        Map<EntityType, Integer> entityToTier = new LinkedHashMap<>();
+        for (BossTier tier : tiers) {
+            if (tier.entityType() == null) {
+                continue;
+            }
+            Integer first = entityToTier.putIfAbsent(tier.entityType(), tier.tierNumber());
+            if (first != null) {
+                throw new IllegalArgumentException("boss-tiers: duplicate entity-type " + tier.entityType()
+                        + " used by tier " + first + " and tier " + tier.tierNumber());
+            }
+        }
         if (tiers.size() != tiers.stream().map(BossTier::tierNumber).distinct().count()) {
             throw new IllegalArgumentException("boss-tiers: duplicate tier numbers detected");
         }

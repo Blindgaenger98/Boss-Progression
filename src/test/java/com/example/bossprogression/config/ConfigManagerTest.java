@@ -2,14 +2,20 @@ package com.example.bossprogression.config;
 
 import com.example.bossprogression.PluginTestBase;
 import org.bukkit.Material;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.EntityType;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -68,16 +74,58 @@ class ConfigManagerTest extends PluginTestBase {
     @Test
     void successfulReloadPublishesAllPartsTogether() {
         // Change two independent parts at once: a valid new entity type for
-        // tier 1 and a valid new altar block.
-        plugin.getConfig().set("boss-tiers.warden.entity-type", "WITHER");
+        // tier 1 (GHAST is unused by any other tier) and a valid new altar block.
+        plugin.getConfig().set("boss-tiers.warden.entity-type", "GHAST");
         plugin.getConfig().set("altar.block", "OBSIDIAN");
         plugin.saveConfig();
 
         assertTrue(plugin.configManager().load(), "load must succeed for a fully valid config");
 
         // Both parts must be published together in the same step.
-        assertEquals(EntityType.WITHER, plugin.configManager().getTier(1).entityType());
+        assertEquals(EntityType.GHAST, plugin.configManager().getTier(1).entityType());
         assertEquals(Material.OBSIDIAN, plugin.configManager().getAltarConfig().getAltarBlock());
+    }
+
+    @Test
+    void duplicateEntityTypeAcrossTiersCausesLoadToFailKeepingPreviousConfiguration() {
+        // Baseline: distinct entity types per tier (WARDEN, WITHER, ENDER_DRAGON).
+        assertEquals(EntityType.ENDER_DRAGON, plugin.configManager().getTier(3).entityType());
+        assertEquals(3, plugin.configManager().getBossTiers().size());
+
+        // Make tier 3 reuse tier 1's entity type.
+        plugin.getConfig().set("boss-tiers.dragon.entity-type", "WARDEN");
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail on a duplicate entity-type");
+
+        // Previously loaded configuration retained unchanged.
+        assertEquals(3, plugin.configManager().getBossTiers().size());
+        assertEquals(EntityType.ENDER_DRAGON, plugin.configManager().getTier(3).entityType());
+    }
+
+    @Test
+    void duplicateEntityTypeThrowsIaeNamingBothTiers() throws Exception {
+        YamlConfiguration cfg = new YamlConfiguration();
+        setTier(cfg, "alpha", 1, "ENDER_DRAGON");
+        setTier(cfg, "beta", 2, "ENDER_DRAGON");
+
+        Method loadBossTiers = ConfigManager.class.getDeclaredMethod("loadBossTiers", FileConfiguration.class);
+        loadBossTiers.setAccessible(true);
+        InvocationTargetException ex = assertThrows(
+                InvocationTargetException.class, () -> loadBossTiers.invoke(plugin.configManager(), cfg));
+
+        assertInstanceOf(IllegalArgumentException.class, ex.getCause());
+        String message = ex.getCause().getMessage();
+        assertTrue(message.contains("tier 1"), "message must name the first tier: " + message);
+        assertTrue(message.contains("tier 2"), "message must name the second tier: " + message);
+        assertTrue(message.contains("ENDER_DRAGON"), "message must name the entity type: " + message);
+    }
+
+    private void setTier(YamlConfiguration cfg, String key, int tier, String entityType) {
+        cfg.set("boss-tiers." + key + ".tier", tier);
+        cfg.set("boss-tiers." + key + ".entity-type", entityType);
+        cfg.set("boss-tiers." + key + ".revive-item.material", "BLAZE_ROD");
+        cfg.set("boss-tiers." + key + ".revive-item.pdc-key", "revive");
     }
 
     @Test
@@ -265,4 +313,3 @@ class ConfigManagerTest extends PluginTestBase {
     }
 
 }
-

@@ -202,8 +202,8 @@ class StructureEventListenerTest extends PluginTestBase {
                         "pdc-value", "tier4")));
         plugin.getConfig().set("boss-tiers.trail-warden", Map.of(
                 "tier", STRUCTURE_TIER + 1,
-                "entity-type", "WARDEN",
-                "display-name", "&5&lThe Warden",
+                "entity-type", "GHAST",
+                "display-name", "&c&lThe Ghast",
                 "revive-item", Map.of(
                         "material", "SCULK_CATALYST",
                         "pdc-key", "revive",

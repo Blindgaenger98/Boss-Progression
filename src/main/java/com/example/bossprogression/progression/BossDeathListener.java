@@ -47,6 +47,15 @@ public final class BossDeathListener implements Listener {
         // Notify third-party hooks before the core advances progression.
         plugin.hookManager().onBossDeath(event.getEntity(), tier);
 
+        // A hook may have killed another boss inside its callback, whose nested
+        // death event already advanced the progression. Re-check so this kill
+        // can never advance the tier a second time.
+        if (!plugin.progressionManager().isAllowed(tier.tierNumber())) {
+            plugin.getLogger().info("Boss " + tier.entityType()
+                    + " death superseded by a nested boss kill - skipping advance.");
+            return;
+        }
+
         BossTier defeated = plugin.progressionManager().advance();
         if (defeated == null) {
             return;

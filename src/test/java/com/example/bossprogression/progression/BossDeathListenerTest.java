@@ -2,8 +2,12 @@ package com.example.bossprogression.progression;
 
 import org.mockbukkit.mockbukkit.entity.WardenMock;
 import org.mockbukkit.mockbukkit.entity.ZombieMock;
+import com.example.bossprogression.BossProgressionPlugin;
 import com.example.bossprogression.PluginTestBase;
 import com.example.bossprogression.config.BossTier;
+import com.example.bossprogression.hook.BossHook;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
 import io.papermc.paper.registry.keys.DamageTypeKeys;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -125,4 +129,50 @@ class BossDeathListenerTest extends PluginTestBase {
         assertEquals(legacy.serialize(legacy.deserialize(expected)), dropMsg,
                 "Drop message must fall back to the material name");
     }
+
+    @Test
+    void hookKillingAnotherBossInsideCallbackAdvancesOnlyOnce() {
+        // A hook kills another warden synchronously inside its onBossDeath
+        // callback (nested death event). The nested kill legitimately advances
+        // the tier once; the outer kill must not advance it a second time.
+        WardenMock outer = new WardenMock(server, UUID.randomUUID());
+        outer.setLocation(new Location(world, 0, 64, 0));
+
+        boolean[] fired = {false};
+        plugin.hookManager().registerHook(new BossHook() {
+            @Override
+            public String id() {
+                return "killer-test";
+            }
+
+            @Override
+            public void onEnable(BossProgressionPlugin plugin) {
+            }
+
+            @Override
+            public boolean isBossType(EntityType type) {
+                return type == EntityType.WARDEN;
+            }
+
+            @Override
+            public void onBossDeath(Entity entity, BossTier tier) {
+                if (fired[0]) {
+                    return;
+                }
+                fired[0] = true;
+                WardenMock nested = new WardenMock(server, UUID.randomUUID());
+                nested.setLocation(new Location(world, 1, 64, 1));
+                server.getPluginManager().callEvent(
+                        new EntityDeathEvent(nested, genericKill(), List.of()));
+            }
+        });
+
+        server.getPluginManager().callEvent(new EntityDeathEvent(outer, genericKill(), List.of()));
+
+        assertEquals(1, plugin.dataStore().getCurrentBossTier(),
+                "Only the nested boss kill may advance the progression");
+        assertEquals(1, world.getEntitiesByClass(Item.class).size(),
+                "Exactly one revive item must be dropped for one effective kill");
+    }
 }
+

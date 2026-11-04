@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Loads and validates {@code config.yml}. All configuration objects are immutable.
@@ -27,6 +28,15 @@ import java.util.Locale;
 public final class ConfigManager {
 
     private final BossProgressionPlugin plugin;
+
+    /**
+     * Entity types that must never be configured as a boss: {@code PLAYER} and
+     * {@code ARMOR_STAND} are living entities the spawn guard would veto against
+     * (players included), and {@code ITEM} is a pickupable non-living entity with
+     * no death/progression semantics.
+     */
+    private static final Set<EntityType> BLOCKED_BOSS_ENTITY_TYPES =
+            Set.of(EntityType.PLAYER, EntityType.ARMOR_STAND, EntityType.ITEM);
 
     private volatile List<BossTier> bossTiers = Collections.emptyList();
     private volatile AltarConfig altarConfig;
@@ -135,6 +145,11 @@ public final class ConfigManager {
                 } catch (IllegalArgumentException e) {
                     throw new IllegalArgumentException(
                             "boss-tiers." + key + ": unknown entity-type '" + t.getString("entity-type") + "'");
+                }
+                if (BLOCKED_BOSS_ENTITY_TYPES.contains(entityType)) {
+                    throw new IllegalArgumentException(
+                            "boss-tiers." + key + ": blocked entity-type " + entityType
+                                    + " (players and pickupable items cannot be bosses)");
                 }
             } else if (t.contains("entity-type")) {
                 throw new IllegalArgumentException(

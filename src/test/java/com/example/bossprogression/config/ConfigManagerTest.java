@@ -121,6 +121,30 @@ class ConfigManagerTest extends PluginTestBase {
         assertTrue(message.contains("ENDER_DRAGON"), "message must name the entity type: " + message);
     }
 
+    @Test
+    void blockedBossEntityTypesCauseIae() throws Exception {
+        // PLAYER/ARMOR_STAND/ITEM must never be allowed as a boss entity type:
+        // the spawn guard would veto against players, and ITEM has no death
+        // semantics.
+        Method loadBossTiers = ConfigManager.class.getDeclaredMethod("loadBossTiers", FileConfiguration.class);
+        loadBossTiers.setAccessible(true);
+
+        for (String blocked : new String[] {"PLAYER", "ARMOR_STAND", "ITEM"}) {
+            YamlConfiguration cfg = new YamlConfiguration();
+            setTier(cfg, "alpha", 1, blocked);
+
+            InvocationTargetException ex = assertThrows(
+                    InvocationTargetException.class,
+                    () -> loadBossTiers.invoke(plugin.configManager(), cfg),
+                    "loadBossTiers must reject blocked entity-type " + blocked);
+
+            assertInstanceOf(IllegalArgumentException.class, ex.getCause());
+            String message = ex.getCause().getMessage();
+            assertTrue(message.contains(blocked), "message must name the blocked entity type: " + message);
+            assertTrue(message.contains("alpha"), "message must name the tier key: " + message);
+        }
+    }
+
     private void setTier(YamlConfiguration cfg, String key, int tier, String entityType) {
         cfg.set("boss-tiers." + key + ".tier", tier);
         cfg.set("boss-tiers." + key + ".entity-type", entityType);

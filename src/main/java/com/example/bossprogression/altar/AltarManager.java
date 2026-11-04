@@ -16,6 +16,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -98,18 +99,19 @@ public final class AltarManager {
             return false;
         }
 
-        List<UUID> deadList = new ArrayList<>();
-        for (UUID uuid : dead) {
-            if (deadList.size() >= 27) {
-                break;
-            }
-            deadList.add(uuid);
-        }
-        int hidden = dead.size() - deadList.size();
+        // R2-R3-6 (Issue #25): the DataStore dead list is an unsorted
+        // HashSet<UUID>, so truncating to the 27 GUI slots in raw iteration
+        // order is non-deterministic (depends on hash order across JVMs).
+        // Sort by UUID string first: the same first 27 players are always
+        // shown, making the GUI reproducible.
+        List<UUID> deadList = new ArrayList<>(dead);
+        deadList.sort(Comparator.comparing(UUID::toString));
+        int hidden = deadList.size() - 27;
         if (hidden > 0) {
+            deadList = new ArrayList<>(deadList.subList(0, 27));
             // The 27-slot GUI cannot show every dead player; keep the rest
             // visible via the log (no gameplay change, no UI mode change).
-            plugin.getLogger().warning("Altar GUI shows only 27 of " + dead.size()
+            plugin.getLogger().warning("Altar GUI shows only 27 of " + (27 + hidden)
                     + " dead players - " + hidden + " player(s) are not displayed");
         }
 

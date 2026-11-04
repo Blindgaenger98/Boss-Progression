@@ -170,6 +170,46 @@ class AltarManagerTest extends PluginTestBase {
         assertEquals(ownerB, holderB.getOwnerId());
     }
 
+    /**
+     * R2-R3-6 (Issue #25): with >27 dead players the 27 GUI slots must be
+     * filled deterministically — the first 27 by UUID-string order — not in
+     * the unsorted HashSet iteration order of the DataStore dead list.
+     *
+     * <p>msb 128 is marked first: {@code UUID.hashCode() = msb ^ lsb}, so it
+     * sits in hash bucket 0 (iterated first pre-fix) while it is
+     * lexicographically LAST in string order.
+     */
+    @Test
+    void guiWithMoreThan27DeadPlayersFillsSlotsDeterministically() {
+        setupAltar();
+
+        plugin.dataStore().markDead(new java.util.UUID(128L, 0L));
+        for (long msb = 65; msb <= 94; msb++) {
+            plugin.dataStore().markDead(new java.util.UUID(msb, 0L));
+        }
+        // 30 UUIDs (msb 65..94) + msb 128 = 31 dead players (> 27 slots).
+        assertEquals(31, plugin.dataStore().getDeadPlayers().size());
+
+        PlayerMock actor = server.addPlayer("Actor");
+        assertTrue(plugin.altarManager().openGui(actor));
+        AltarGuiHolder holder = (AltarGuiHolder) topInventory(actor).getHolder();
+
+        // First 27 in UUID-string order = msb 65..91 (msb 128 is hidden).
+        for (int slot = 0; slot < 27; slot++) {
+            assertEquals(new java.util.UUID(65L + slot, 0L), holder.getSlotOwner(slot),
+                    "slot " + slot + " must hold the " + (slot + 1) + "-th UUID in string order");
+        }
+        assertNull(holder.getSlotOwner(27), "slots beyond 27 must be empty");
+
+        // Reproducibility: re-opening yields the identical slot mapping.
+        assertTrue(plugin.altarManager().openGui(actor));
+        AltarGuiHolder reopened = (AltarGuiHolder) topInventory(actor).getHolder();
+        for (int slot = 0; slot < 27; slot++) {
+            assertEquals(holder.getSlotOwner(slot), reopened.getSlotOwner(slot),
+                    "slot " + slot + " must be reproducible across GUI opens");
+        }
+    }
+
     /** @return the top inventory of the player's currently open view (the altar GUI). */
     private Inventory topInventory(PlayerMock player) {
         Inventory top = player.getOpenInventory().getTopInventory();

@@ -45,11 +45,14 @@ public final class AltarListener implements Listener {
         if (!(event.getInventory().getHolder() instanceof AltarGuiHolder holder)) {
             return;
         }
+        // Never allow items to be taken from / moved into the altar GUI:
+        // cancel BEFORE the clicked-inventory check so shift-clicks and
+        // clicks in the player inventory (bottom) cannot transfer items
+        // in either direction while the GUI is open (Fix #22).
+        event.setCancelled(true);
         if (event.getClickedInventory() != event.getInventory()) {
             return;
         }
-        // Never allow items to be taken from / moved in the altar GUI.
-        event.setCancelled(true);
         altarManager.handleGuiClick(player, holder, event.getSlot());
     }
 

@@ -7,7 +7,11 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
@@ -78,6 +82,80 @@ class AltarListenerTest extends PluginTestBase {
         return server.getScheduler().getPendingTasks().stream()
                 .filter(task -> task.getOwner() == plugin)
                 .toList();
+    }
+
+    private int countItems(Inventory inventory) {
+        int count = 0;
+        for (ItemStack item : inventory.getContents()) {
+            if (item != null) {
+                count += item.getAmount();
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Issue #22: a shift-click on a GUI slot must be cancelled and the GUI
+     * item must stay in the GUI — no transfer into the player inventory.
+     */
+    @Test
+    void shiftClickInGuiSlotIsCancelledAndItemStaysInGui() {
+        setupAltar();
+        addDeadPlayer("Victim");
+        PlayerMock player = server.addPlayer("Griefer");
+        rightClick(player, altarBlock());
+        assertTrue(hasAltarGui(player), "precondition: GUI must be open");
+
+        Inventory top = player.getOpenInventory().getTopInventory();
+        top.setItem(0, new ItemStack(Material.DIAMOND));
+        int playerItemsBefore = countItems(player.getInventory());
+
+        InventoryClickEvent event = new InventoryClickEvent(
+                player.getOpenInventory(), InventoryType.SlotType.CONTAINER,
+                0, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+        server.getPluginManager().callEvent(event);
+
+        assertTrue(event.isCancelled(),
+                "shift-clicks in the altar GUI must be cancelled (Fix #22)");
+        assertEquals(1, top.getItem(0).getAmount(), "the GUI item must stay in the GUI");
+        assertEquals(playerItemsBefore, countItems(player.getInventory()),
+                "no item may be transferred into the player inventory");
+    }
+
+    /**
+     * Issue #22 (leak direction): a shift-click in the player's own
+     * inventory (bottom) while the altar GUI is open must also be cancelled,
+     * otherwise items could be moved into the GUI. Before the fix the
+     * clicked-inventory check returned before {@code setCancelled(true)}.
+     */
+    @Test
+    void shiftClickInPlayerInventoryWhileGuiOpenIsCancelled() {
+        setupAltar();
+        addDeadPlayer("Victim");
+        PlayerMock player = server.addPlayer("Leaker");
+        rightClick(player, altarBlock());
+        assertTrue(hasAltarGui(player), "precondition: GUI must be open");
+
+        Inventory bottom = player.getInventory();
+        bottom.setItem(0, new ItemStack(Material.DIAMOND));
+        Inventory top = player.getOpenInventory().getTopInventory();
+        // The GUI already shows the dead player in its slots — the assertion
+        // is that the click changes nothing inside the GUI.
+        int guiItemsBefore = countItems(top);
+
+        // Raw slot 27 = first slot of the player inventory (bottom) for a
+        // 27-slot chest-style view.
+        InventoryClickEvent event = new InventoryClickEvent(
+                player.getOpenInventory(), InventoryType.SlotType.QUICKBAR,
+                27, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+        server.getPluginManager().callEvent(event);
+
+        assertTrue(event.isCancelled(),
+                "clicks in the player inventory must be cancelled while the GUI is open (Fix #22)");
+        assertEquals(1, bottom.getItem(0).getAmount(),
+                "the player item must stay in the player inventory");
+        assertEquals(guiItemsBefore, countItems(top),
+                "no item may be transferred into the altar GUI");
     }
 
     @Test
@@ -201,3 +279,4 @@ class AltarListenerTest extends PluginTestBase {
                 "re-opening must cancel the previous task, not add a second one");
     }
 }
+

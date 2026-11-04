@@ -123,6 +123,10 @@ public final class BossAdminCommand implements TabExecutor {
     private void handleReload(CommandSender sender) {
         if (plugin.configManager().load()) {
             plugin.messages().reload();
+            // Apply the (possibly changed) data.auto-save-minutes interval to the
+            // already running periodic auto-save task - without this the old
+            // timer would keep running with the stale interval.
+            plugin.dataStore().rescheduleAutoSave();
             plugin.dataStore().markDirty();
             plugin.messages().send(sender, "reloaded");
             plugin.getLogger().info("Admin " + sender.getName() + " reloaded configuration");

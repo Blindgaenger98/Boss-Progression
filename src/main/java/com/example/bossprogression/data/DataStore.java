@@ -48,7 +48,7 @@ public final class DataStore {
             // First boot: write default state, but still start the periodic
             // auto-save timer - without this a fresh server would only ever
             // save via the debounced markDirty path.
-            scheduleAutoSave();
+            rescheduleAutoSave();
             save();
             return;
         }
@@ -102,7 +102,7 @@ public final class DataStore {
             this.altarLocation = null;
         }
 
-        scheduleAutoSave();
+        rescheduleAutoSave();
 
         if (corrupted) {
             // Persist the fresh defaults so a valid data.yml exists again.
@@ -141,12 +141,15 @@ public final class DataStore {
     }
 
     /**
-     * Starts the periodic auto-save task. Cancels any task left over from a
-     * previous load (e.g. reload) first, otherwise every load would leak an
-     * extra parallel auto-save timer. Called from both the first-boot and
-     * the regular load path.
+     * (Re)starts the periodic auto-save task with the interval from the
+     * current configuration ({@code data.auto-save-minutes}). Cancels any
+     * running task first, otherwise every call would leak an extra parallel
+     * auto-save timer. Called from both the first-boot and the regular load
+     * path (startup), and after a successful configuration reload
+     * ({@code /bossadmin reload}) so a changed interval is actually applied
+     * - without this the old timer would keep running with the stale interval.
      */
-    private void scheduleAutoSave() {
+    public void rescheduleAutoSave() {
         if (autoSaveTaskId != -1) {
             Bukkit.getScheduler().cancelTask(autoSaveTaskId);
             autoSaveTaskId = -1;

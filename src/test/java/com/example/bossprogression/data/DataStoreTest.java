@@ -2,6 +2,7 @@ package com.example.bossprogression.data;
 
 import com.example.bossprogression.PluginTestBase;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import org.mockbukkit.mockbukkit.scheduler.RepeatingTask;
 import org.bukkit.Location;
 import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Test;
@@ -135,6 +136,37 @@ class DataStoreTest extends PluginTestBase {
     }
 
     @Test
+    void rescheduleAutoSaveCancelsOldTaskAndUsesNewInterval() throws Exception {
+        // Issue #6: /bossadmin reload changes data.auto-save-minutes, but the
+        // already running periodic auto-save task keeps its stale interval
+        // unless it is rescheduled.
+        DataStore store = plugin.dataStore();
+        long defaultPeriod = plugin.configManager().getAutoSaveMinutes() * 20L * 60L;
+        RepeatingTask oldTask = findRepeatingTask(readAutoSaveTaskId(store));
+        assertNotNull(oldTask, "startup must have scheduled an auto-save task");
+        assertEquals(defaultPeriod, oldTask.getPeriod(),
+                "initial auto-save task must use the configured interval");
+
+        // Simulate the /bossadmin reload flow: persist the changed value and
+        // re-load it into ConfigManager before rescheduling.
+        plugin.getConfig().set("data.auto-save-minutes", 3);
+        plugin.saveConfig();
+        assertTrue(plugin.configManager().load(), "config reload must succeed");
+        store.rescheduleAutoSave();
+
+        int newTaskId = readAutoSaveTaskId(store);
+        assertNotEquals(oldTask.getTaskId(), newTaskId, "reschedule must schedule a fresh task");
+        Collection<BukkitTask> pending = server.getScheduler().getPendingTasks();
+        assertEquals(0, pending.stream().filter(t -> t.getTaskId() == oldTask.getTaskId()).count(),
+                "old auto-save task must be cancelled");
+        assertEquals(1, pending.stream().filter(t -> t.getTaskId() == newTaskId).count(),
+                "exactly one auto-save task must be pending");
+        assertEquals(3 * 20L * 60L, findRepeatingTask(newTaskId).getPeriod(),
+                "new auto-save task must use the reloaded interval");
+        assertTrue(oldTask.isCancelled(), "old auto-save task must be marked cancelled");
+    }
+
+    @Test
     void corruptDataFileQuarantinesAndUsesDefaults() throws Exception {
         // Overwrite data.yml with invalid binary content (simulating crash corruption).
         Path dataFile = plugin.getDataFile().toPath();
@@ -164,5 +196,13 @@ class DataStoreTest extends PluginTestBase {
         Field field = DataStore.class.getDeclaredField("autoSaveTaskId");
         field.setAccessible(true);
         return field.getInt(store);
+    }
+
+    private RepeatingTask findRepeatingTask(int taskId) {
+        return server.getScheduler().getPendingTasks().stream()
+                .filter(t -> t.getTaskId() == taskId)
+                .map(t -> (RepeatingTask) t)
+                .findFirst()
+                .orElse(null);
     }
 }

@@ -178,7 +178,6 @@ public final class ConfigManager {
                 }
             }
 
-            String id = t.getString("id", key.toLowerCase(Locale.ROOT));
             String displayName = t.getString("display-name", "&cBoss");
 
             ConfigurationSection itemSec = t.getConfigurationSection("revive-item");
@@ -205,7 +204,7 @@ public final class ConfigManager {
             }
             String pdcValue = itemSec.getString("pdc-value", "tier" + tierNumber);
 
-            tiers.add(new BossTier(tierNumber, type, entityType, id, displayName,
+            tiers.add(new BossTier(tierNumber, type, entityType, displayName,
                     requiredRaidWaves, structureKind, requiredSpawnerClears,
                     new ReviveItemConfig(material, cmd, itemName, pdcKey, pdcValue)));
         }

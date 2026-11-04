@@ -56,7 +56,6 @@ class ConfigManagerPhase2Test extends PluginTestBase {
         assertFalse(tier.isEntityTypeTier());
         assertEquals(6, tier.requiredRaidWaves());
         assertNull(tier.structureKind());
-        assertEquals("town-raid", tier.id());
     }
 
     @Test
@@ -162,3 +161,4 @@ class ConfigManagerPhase2Test extends PluginTestBase {
                 "required-raid-waves", 3));
     }
 }
+

@@ -13,7 +13,6 @@ import org.bukkit.entity.EntityType;
  * @param type                  how this tier is defeated; {@code null} is treated as {@link TierType#VANILLA}
  * @param entityType            vanilla entity type for {@link TierType#VANILLA} / {@link TierType#MYTHIC_MOB};
  *                              must be {@code null} for other types
- * @param id                    stable identifier of the tier (e.g. "wither", "town-raid", "trial-chamber")
  * @param displayName           colored display name (with & color codes)
  * @param requiredRaidWaves     minimum raid waves for {@link TierType#RAID} tiers (0 = no threshold)
  * @param structureKind         structure kind for {@link TierType#STRUCTURE_CLEAR} tiers; must be {@code null} otherwise
@@ -24,7 +23,6 @@ import org.bukkit.entity.EntityType;
 public record BossTier(int tierNumber,
                        TierType type,
                        EntityType entityType,
-                       String id,
                        String displayName,
                        int requiredRaidWaves,
                        StructureKind structureKind,
@@ -48,7 +46,4 @@ public record BossTier(int tierNumber,
         return entityType != null;
     }
 
-    public String getTierName() {
-        return "Tier " + tierNumber;
-    }
 }

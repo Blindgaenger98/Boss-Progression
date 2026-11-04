@@ -47,7 +47,7 @@ public final class BossStatusCommand implements TabExecutor {
         BossTier unlocked = validator.latestUnlockedTier();
         if (unlocked != null) {
             plugin.messages().send(sender, "boss-status.revive-item",
-                    java.util.Map.of("item", unlocked.reviveItem().getDisplayName()));
+                    java.util.Map.of("item", unlocked.reviveItem().displayNameOrMaterialName()));
         }
         return true;
     }

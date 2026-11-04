@@ -97,6 +97,35 @@ class BossStatusCommandTest extends PluginTestBase {
     }
 
     @Test
+    void reviveItemWithoutDisplayNameFallsBackToMaterialName() {
+        // Issue #20: a blank revive-item display-name used to flow a null into
+        // Map.of("item", ...) in BossStatusCommand -> NPE. The status output
+        // must fall back to the material name instead.
+        PlayerMock player = server.addPlayer("NoDisplayName");
+        player.addAttachment(plugin, "bossplugin.status", true);
+
+        plugin.getConfig().set("boss-tiers.warden.revive-item.display-name", "");
+        plugin.saveConfig();
+        assertTrue(plugin.configManager().load());
+        assertTrue(plugin.progressionManager().setTier(1));
+
+        CommandResult result = server.execute("boss", player, new String[0]);
+
+        assertEquals(LegacyComponentSerializer.legacySection().deserialize(
+                        plugin.messages().raw("boss-status.current-tier", Map.of("tier", "1"))),
+                result.getSender().nextComponentMessage());
+        BossTier next = plugin.progressionManager().getNextAllowedBoss();
+        assertEquals(LegacyComponentSerializer.legacySection().deserialize(
+                        plugin.messages().raw("boss-status.next-boss",
+                                Map.of("boss", next.displayName(), "tier", String.valueOf(next.tierNumber())))),
+                result.getSender().nextComponentMessage());
+        assertEquals(LegacyComponentSerializer.legacySection().deserialize(
+                        plugin.messages().raw("boss-status.revive-item", Map.of("item", "SCULK_CATALYST"))),
+                result.getSender().nextComponentMessage());
+        assertNull(result.getSender().nextComponentMessage());
+    }
+
+    @Test
     void onCommandIgnoresArguments() {
         // Separate players: both executions share the server, and each
         // CommandResult asserts against its own player's message queue.
@@ -116,3 +145,4 @@ class BossStatusCommandTest extends PluginTestBase {
         assertEquals(expectedFirst, withoutArgs.nextComponentMessage().toString());
     }
 }
+

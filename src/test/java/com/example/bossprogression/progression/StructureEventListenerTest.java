@@ -277,4 +277,42 @@ class StructureEventListenerTest extends PluginTestBase {
         }
         assertEquals(1, droppedItems, "only the structure tier's revive item may be dropped");
     }
+
+    @Test
+    void unchangedPollKeepsBaselineAndStaleEntryDoesNotBlockLaterTransition() {
+        setupStructureAndTrailingTier(1);
+        assertTrue(plugin.progressionManager().setTier(STRUCTURE_TIER - 1));
+        Player player = server.addPlayer("Explorer");
+
+        Block spawner = spawnerAt(0, 0);
+        interactWithSpawner(player, spawner);
+        setSpawnerState(spawner, TrialSpawner.State.ACTIVE);
+        plugin.structureEventListener().pollSpawners(); // baseline: ACTIVE
+
+        // Repeated unchanged event: the last-seen state must not be overwritten.
+        plugin.structureEventListener().pollSpawners();
+        assertEquals(TrialSpawner.State.ACTIVE, readLastStates().get(spawner.getLocation()),
+                "an unchanged poll must not overwrite the last-seen state");
+
+        // Cleared observation while the structure tier is not the current step:
+        // the transition is not counted, so the stale cleared entry must be dropped.
+        assertTrue(plugin.progressionManager().setTier(0));
+        setSpawnerState(spawner, TrialSpawner.State.WAITING_FOR_REWARD_EJECTION);
+        plugin.structureEventListener().pollSpawners();
+        assertFalse(readLastStates().containsKey(spawner.getLocation()),
+                "a cleared observation outside the structure step must drop the stale lastStates entry");
+        assertEquals(0, plugin.dataStore().getCurrentBossTier());
+
+        // Structure step active again; spawner resets; a genuine ACTIVE -> cleared
+        // transition must still be detected and advance the tier.
+        assertTrue(plugin.progressionManager().setTier(STRUCTURE_TIER - 1));
+        setSpawnerState(spawner, TrialSpawner.State.ACTIVE);
+        plugin.structureEventListener().pollSpawners(); // fresh baseline: ACTIVE
+
+        setSpawnerState(spawner, TrialSpawner.State.WAITING_FOR_REWARD_EJECTION);
+        plugin.structureEventListener().pollSpawners(); // genuine transition
+
+        assertEquals(STRUCTURE_TIER, plugin.dataStore().getCurrentBossTier(),
+                "the genuine transition after a stale cleared observation must still advance the tier");
+    }
 }

@@ -124,9 +124,13 @@ public final class StructureEventListener implements Listener {
             Block block = loc.getBlock();
             if (block.getBlockData() instanceof TrialSpawner data) {
                 TrialSpawner.State state = data.getTrialSpawnerState();
-                TrialSpawner.State prev = lastStates.put(loc, state);
-                if (prev != null && prev == TrialSpawner.State.ACTIVE
-                        && CLEARED_STATES.contains(state)) {
+                TrialSpawner.State prev = lastStates.get(loc);
+                if (prev == null) {
+                    // First observation: record a baseline only, never a transition.
+                    lastStates.put(loc, state);
+                } else if (prev == state) {
+                    // Unchanged since the last poll: keep the recorded state as-is.
+                } else if (prev == TrialSpawner.State.ACTIVE && CLEARED_STATES.contains(state)) {
                     // Re-read the progression per transition: an earlier spawner clear in
                     // this same poll cycle may already have advanced the tier, so caching
                     // the next tier at poll start would cause a second (stale) advance when
@@ -135,8 +139,17 @@ public final class StructureEventListener implements Listener {
                     if (isTrialChamberStep(next)) {
                         markCleared(next, loc);
                         it.remove(); // done for this tier cycle; re-discovered on next spawn
-                        lastStates.remove(loc); // W5: drop the now-obsolete state entry
+                        lastStates.remove(loc); // untracked: drop the state entry
+                    } else {
+                        // The clear does not count towards the progression, but the spawner
+                        // stays tracked: drop the stale cleared entry so the next observation
+                        // establishes a fresh baseline instead of comparing against a
+                        // transition that already went by.
+                        lastStates.remove(loc);
                     }
+                } else {
+                    // Any other state change: update the recorded state.
+                    lastStates.put(loc, state);
                 }
             } else {
                 it.remove(); // no longer a trial spawner

@@ -190,6 +190,29 @@ class AltarListenerTest extends PluginTestBase {
         assertFalse(hasAltarGui(player), "no GUI may open for a non-altar block material");
     }
 
+    /**
+     * Issue #24: a right-click on the altar material (e.g. CRYING_OBSIDIAN)
+     * at any position other than the registered altar position must NOT open
+     * the GUI — the block-material match alone is not sufficient.
+     */
+    @Test
+    void rightClickOnAltarMaterialOutsideAltarPositionDoesNotOpenGui() {
+        setupAltar();
+        addDeadPlayer("Victim");
+        PlayerMock player = server.addPlayer("Roamer");
+        Block deco = world.getBlockAt(40, 64, 40);
+        deco.setType(plugin.altarManager().getAltarBlock());
+
+        PlayerInteractEvent event = rightClick(player, deco);
+
+        assertFalse(event.isCancelled(),
+                "an interact on a foreign altar-material block must not be cancelled");
+        assertNull(player.nextComponentMessage(),
+                "no feedback may be sent for a block outside the altar position");
+        assertFalse(hasAltarGui(player),
+                "no GUI may open outside the registered altar position (Fix #24)");
+    }
+
     @Test
     void rightClickWithoutAltarPermissionIsDenied() {
         setupAltar();

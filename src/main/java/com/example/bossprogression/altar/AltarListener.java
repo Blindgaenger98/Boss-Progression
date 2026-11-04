@@ -57,9 +57,15 @@ public final class AltarListener implements Listener {
     }
 
     /**
-     * Right-clicking the altar block material opens the revive GUI.
-     * The block material comes from the {@code altar} config section
-     * (never hardcoded).
+     * Right-clicking the altar block material at the configured altar
+     * position opens the revive GUI (permission-gated, message feedback via
+     * messages.yml).
+     * <p>
+     * The block material comes from the {@code altar} config section (never
+     * hardcoded). Fix #24: the material match alone is not sufficient — the
+     * clicked block must also be the registered altar position
+     * ({@link AltarManager#isAltarBlock}), otherwise decorative blocks of
+     * the same material would open the GUI anywhere in the world.
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPlayerInteract(PlayerInteractEvent event) {
@@ -70,14 +76,23 @@ public final class AltarListener implements Listener {
         if (clicked == null || clicked.getType() != altarManager.getAltarBlock()) {
             return;
         }
+        // Fix #24: only the registered altar position opens the GUI, not
+        // every block of the altar material. When no altar is registered at
+        // all, keep the existing feedback so admins get a hint.
+        if (!altarManager.isAltarBlock(clicked.getLocation())) {
+            if (plugin.dataStore().getAltarLocation() == null) {
+                plugin.messages().send(event.getPlayer(), "altar.not-set");
+            }
+            return;
+        }
         Player player = event.getPlayer();
         if (!player.hasPermission("bossplugin.altar")) {
             plugin.messages().send(player, "no-permission");
             event.setCancelled(true);
             return;
         }
-        // openGui() sends the matching messages.yml feedback itself when no
-        // altar is registered / no dead players / no unlocked tier.
+        // openGui() sends the matching messages.yml feedback itself when
+        // no dead players / no unlocked tier.
         altarManager.openGui(player);
     }
 

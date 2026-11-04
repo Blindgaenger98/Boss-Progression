@@ -105,6 +105,9 @@ public final class ReviveItemValidator {
     /**
      * Checks whether the given inventory contains at least one item matching the
      * expected revive item, <b>without</b> consuming it (dry check).
+     * <p>
+     * Only the storage contents are scanned — an item merely held on the player's
+     * cursor is deliberately ignored and will not count towards the check.
      */
     public boolean hasOne(Inventory inventory, ReviveItemConfig expected) {
         for (ItemStack item : inventory.getStorageContents()) {
@@ -117,6 +120,10 @@ public final class ReviveItemValidator {
 
     /**
      * Consumes one matching item from the given inventory (storage contents only).
+     * <p>
+     * The item held on the player's cursor is deliberately ignored: only the
+     * storage contents are scanned and mutated, so a revive item merely on the
+     * cursor is neither found nor consumed.
      * <p>
      * The mutation is written back to the real inventory via {@link Inventory#setItem},
      * because {@link Inventory#getStorageContents()} returns a copy — assigning into

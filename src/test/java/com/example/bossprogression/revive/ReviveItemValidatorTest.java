@@ -204,4 +204,24 @@ class ReviveItemValidatorTest extends PluginTestBase {
         assertTrue(match.isPresent());
         assertEquals(1, match.get());
     }
+
+    @Test
+    void consumeOneIgnoresItemOnlyOnCursor() {
+        ReviveItemConfig config = witherConfig();
+        PlayerMock player = server.addPlayer("Cursor");
+        // Revive item lives exclusively on the cursor, storage is empty.
+        player.setItemOnCursor(config.createItem(plugin, 1));
+
+        assertFalse(validator().consumeOne(player.getInventory(), config));
+        assertFalse(validator().hasOne(player.getInventory(), config));
+
+        // The cursor item remains untouched and the storage inventory stays empty.
+        ItemStack cursor = player.getItemOnCursor();
+        assertNotNull(cursor);
+        assertEquals(1, cursor.getAmount());
+        for (ItemStack slot : player.getInventory().getStorageContents()) {
+            assertNull(slot);
+        }
+    }
 }
+

@@ -4,6 +4,7 @@ import com.example.bossprogression.PluginTestBase;
 import com.example.bossprogression.config.BossTier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -98,6 +99,21 @@ class ProgressionManagerTest extends PluginTestBase {
     }
 
     @Test
+    void setTierToZeroRestoresGhostSpectatorToSurvival() {
+        // R2-R2-4: a dead ghost (SPECTATOR) must not be left stuck in
+        // spectator mode after a tier-0 reset.
+        assertTrue(manager().setTier(1));
+        PlayerMock ghost = server.addPlayer("Ghost");
+        ghost.setGameMode(GameMode.SPECTATOR);
+        plugin.dataStore().markDead(ghost.getUniqueId());
+
+        assertTrue(manager().setTier(0));
+
+        assertEquals(GameMode.SURVIVAL, ghost.getGameMode());
+        assertFalse(plugin.dataStore().isDead(ghost.getUniqueId()));
+    }
+
+    @Test
     void advanceBroadcastsGlobalMessageViaMessages() {
         // N2: the announcement must go through Messages (prefix + key lookup),
         // not a hardcoded chat string.
@@ -168,3 +184,4 @@ class ProgressionManagerTest extends PluginTestBase {
         return instance == null ? 0.0 : instance.getBaseValue();
     }
 }
+

@@ -4,8 +4,11 @@ import com.example.bossprogression.BossProgressionPlugin;
 import com.example.bossprogression.config.BossTier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.bukkit.GameMode;
+import org.bukkit.entity.Player;
 
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Owns the server-wide boss progression state and all transitions.
@@ -98,8 +101,9 @@ public final class ProgressionManager {
      * <p>
      * Every tier change invalidates the hardmode base-value cache
      * (see {@link com.example.bossprogression.hardmode.HardmodeManager#reset()});
-     * a reset to tier 0 additionally clears all dead players, which would
-     * otherwise be stuck without a revive item.
+     * a reset to tier 0 additionally restores all dead players (ghost SPECTATORs)
+     * to SURVIVAL before clearing them from the dead list, so no ghost state
+     * survives the reset.
      */
     public boolean setTier(int tier) {
         int max = plugin.configManager().getBossTiers().size();
@@ -108,10 +112,25 @@ public final class ProgressionManager {
         }
         plugin.dataStore().setCurrentBossTier(tier);
         if (tier == 0) {
+            restoreDeadPlayers();
             plugin.dataStore().clearDeadPlayers();
         }
         plugin.hardmodeManager().reset();
         plugin.getLogger().info("Tier manually set to " + tier);
         return true;
     }
+
+    /**
+     * Restores all dead players (ghost SPECTATORs) back to SURVIVAL mode so a
+     * tier-0 reset leaves no player stuck in spectator mode.
+     */
+    private void restoreDeadPlayers() {
+        for (UUID uuid : plugin.dataStore().getDeadPlayers()) {
+            Player player = plugin.getServer().getPlayer(uuid);
+            if (player != null) {
+                player.setGameMode(GameMode.SURVIVAL);
+            }
+        }
+    }
 }
+

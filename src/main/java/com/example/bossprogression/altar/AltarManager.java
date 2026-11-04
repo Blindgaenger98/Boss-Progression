@@ -37,8 +37,15 @@ public final class AltarManager {
 
     public AltarManager(BossProgressionPlugin plugin) {
         this.plugin = plugin;
-        this.reviveManager = new ReviveManager(plugin);
+        // R2-R3-4: resolve the central instance created in onEnable instead of
+        // constructing a second, separate ReviveManager here.
+        this.reviveManager = plugin.reviveManager();
         this.validator = new ReviveItemValidator(plugin);
+    }
+
+    /** @return the central {@link ReviveManager} used for the altar revive flow. */
+    public ReviveManager reviveManager() {
+        return reviveManager;
     }
 
     /**

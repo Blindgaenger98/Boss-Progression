@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -40,6 +41,17 @@ class AltarManagerTest extends PluginTestBase {
     private void setupAltar() {
         plugin.progressionManager().setTier(1);
         plugin.dataStore().setAltarLocation(new Location(world, 0, 64, 0));
+    }
+
+    /**
+     * R2-R3-4: the altar must run its revive flow through the central
+     * {@link com.example.bossprogression.revive.ReviveManager} created in
+     * onEnable — not through a second, separately constructed instance.
+     */
+    @Test
+    void usesCentralReviveManagerInstance() {
+        assertSame(plugin.reviveManager(), plugin.altarManager().reviveManager(),
+                "AltarManager must reuse the central ReviveManager from onEnable");
     }
 
     @Test

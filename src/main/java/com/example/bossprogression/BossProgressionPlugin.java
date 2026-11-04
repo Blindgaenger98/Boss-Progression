@@ -76,12 +76,13 @@ public class BossProgressionPlugin extends JavaPlugin {
         pm.registerEvents(structureEventListener, this);
         structureEventListener.startPolling();
 
+        // Central revive manager (depends on dataStore/configManager, both ready
+        // at this point). Must be created before AltarManager, which resolves it
+        // via the plugin accessor instead of building its own instance (R2-R3-4).
+        this.reviveManager = new ReviveManager(this);
+
         this.altarManager = new AltarManager(this);
         pm.registerEvents(new AltarListener(this), this);
-
-        // Central revive manager (depends on dataStore/configManager, both ready
-        // at this point). Commands and AltarManager resolve it via the accessor.
-        this.reviveManager = new ReviveManager(this);
 
         // Commands.
         registerCommand("boss", new BossStatusCommand(this));

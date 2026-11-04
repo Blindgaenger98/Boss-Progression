@@ -98,6 +98,26 @@ class RaidEventListenerTest extends PluginTestBase {
     }
 
     @Test
+    void raidTriggerCancelledUpstreamIsIgnoredByListener() {
+        setupRaidTier();
+        assertTrue(plugin.progressionManager().setTier(0));
+        Player player = server.addPlayer("RaidHero");
+        player.addPotionEffect(new org.bukkit.potion.PotionEffect(PotionEffectType.BAD_OMEN, 120000, 0));
+
+        // A third-party plugin cancels the trigger first; with ignoreCancelled = true
+        // the listener must not run, so no penalty/potion cleanup is applied.
+        RaidTriggerEvent event = new RaidTriggerEvent(raidAtCenter(), world, player);
+        event.setCancelled(true);
+        server.getPluginManager().callEvent(event);
+
+        assertTrue(event.isCancelled());
+        assertTrue(player.hasPotionEffect(PotionEffectType.BAD_OMEN),
+                "cancelled trigger must not be processed by the listener");
+        assertFalse(player.hasPotionEffect(PotionEffectType.WITHER),
+                "cancelled trigger must not apply the penalty");
+    }
+
+    @Test
     void raidTriggerBlockedButAdminExemptFromPenalty() {
         setupRaidTier();
         assertTrue(plugin.progressionManager().setTier(0));
@@ -219,4 +239,3 @@ class RaidEventListenerTest extends PluginTestBase {
                 "Winner message must fall back to the material name");
     }
 }
-

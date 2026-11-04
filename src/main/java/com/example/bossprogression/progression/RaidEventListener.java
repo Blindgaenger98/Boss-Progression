@@ -59,7 +59,7 @@ public final class RaidEventListener implements Listener {
         plugin.getLogger().info("Raid trigger by " + player.getName() + " blocked (not the current progression step).");
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onRaidFinish(RaidFinishEvent event) {
         if (event.getWinners().isEmpty()) {
             plugin.getLogger().info("Raid finished without winners - victory does not count.");

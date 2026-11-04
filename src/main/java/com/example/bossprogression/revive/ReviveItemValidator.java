@@ -103,6 +103,19 @@ public final class ReviveItemValidator {
     }
 
     /**
+     * Checks whether the given inventory contains at least one item matching the
+     * expected revive item, <b>without</b> consuming it (dry check).
+     */
+    public boolean hasOne(Inventory inventory, ReviveItemConfig expected) {
+        for (ItemStack item : inventory.getStorageContents()) {
+            if (item != null && matches(item, expected)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Consumes one matching item from the given inventory (storage contents only).
      * <p>
      * The mutation is written back to the real inventory via {@link Inventory#setItem},

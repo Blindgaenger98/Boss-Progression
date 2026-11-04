@@ -6,6 +6,10 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -160,5 +164,41 @@ class ReviveManagerTest extends PluginTestBase {
         assertEquals(actor.getLocation().getWorld(), destination.getWorld());
         assertEquals(actor.getLocation().getBlockX(), destination.getBlockX());
         assertEquals(actor.getLocation().getBlockZ(), destination.getBlockZ());
+    }
+
+    @Test
+    void failedTeleportDoesNotConsumeItemAndPlayerStaysDead() {
+        PlayerMock victim = addDeadPlayer("Victim");
+        victim.setGameMode(GameMode.SPECTATOR); // a real ghost is a spectator
+        PlayerMock actor = server.addPlayer("Healer");
+        actor.getInventory().setItem(0, reviveItem());
+        Location destination = new Location(world, 10, 64, 10);
+
+        // Simulate a failed teleport (e.g. invalid altar location) by cancelling
+        // the PlayerTeleportEvent.
+        Listener canceller = new Listener() {
+            @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+            void onTeleport(PlayerTeleportEvent event) {
+                if (event.getPlayer().getUniqueId().equals(victim.getUniqueId())) {
+                    event.setCancelled(true);
+                }
+            }
+        };
+        server.getPluginManager().registerEvents(canceller, plugin);
+
+        ReviveManager.ReviveResult result =
+                manager().revive(victim, actor, destination, false);
+
+        // Teleport failed: no revival, player still dead, and the revive item
+        // must NOT have been consumed (Issue #21).
+        assertEquals(ReviveManager.ReviveResult.NOT_DEAD, result);
+        assertTrue(plugin.dataStore().isDead(victim.getUniqueId()));
+        // No partial side effect: the ghost must still be a spectator.
+        assertEquals(GameMode.SPECTATOR, victim.getGameMode(),
+                "game mode must stay spectator when the teleport fails");
+        ItemStack remaining = actor.getInventory().getItem(0);
+        assertNotNull(remaining, "the revive item must be intact after a failed teleport");
+        assertEquals(Material.SCULK_CATALYST, remaining.getType());
+        assertEquals(1, remaining.getAmount());
     }
 }

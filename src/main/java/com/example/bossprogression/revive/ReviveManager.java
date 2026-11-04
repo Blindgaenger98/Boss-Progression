@@ -73,14 +73,16 @@ public final class ReviveManager {
      * <p>
      * Consumption happens here and only here: callers must NOT consume the revive
      * item themselves (that used to cause a double consumption in the altar flow).
+     * The item is only consumed <b>after</b> the teleport succeeded — a failed
+     * teleport never burns a revive item (Issue #21).
      *
      * @param target  the dead (spectator) player to revive
      * @param actor   the player performing the revive (may be an admin for force revives)
      * @param location where the target is teleported to (altar or actor location)
      * @param force   when true, the dead check is bypassed (used by /bossadmin revive)
      * @param consume when true (and not forced), one matching revive item is removed
-     *                from the actor's storage inventory; a missing item yields
-     *                {@link ReviveResult#NO_ITEM}
+     *                from the actor's storage inventory once the teleport
+     *                succeeded; a missing item yields {@link ReviveResult#NO_ITEM}
      * @return the result of the attempt
      */
     public ReviveResult revive(Player target, Player actor, Location location,
@@ -92,15 +94,32 @@ public final class ReviveManager {
             return ReviveResult.CANNOT_REVIVE_SELF;
         }
 
+        // Dry check only: the item is actually consumed after the teleport
+        // succeeded, so a failed teleport never burns a revive item (Issue #21).
+        BossTier tier = null;
         if (!force && consume) {
-            BossTier tier = validator.latestUnlockedTier();
-            if (tier == null
-                    || !validator.consumeOne(actor.getInventory(), tier.reviveItem())) {
+            tier = validator.latestUnlockedTier();
+            if (tier == null || !validator.hasOne(actor.getInventory(), tier.reviveItem())) {
                 return ReviveResult.NO_ITEM;
             }
         }
 
         Location destination = location != null ? location.clone() : target.getLocation();
+
+        // The teleport must succeed before any other side effect (item
+        // consumption, game mode, vitals, markAlive); otherwise the player
+        // would be counted as revived while stranded at the old location and
+        // lose a revive item for nothing.
+        if (!target.teleport(destination, PlayerTeleportEvent.TeleportCause.PLUGIN)) {
+            plugin.getLogger().log(Level.WARNING,
+                    "Revive teleport for {0} to world {1} failed; player was not marked alive",
+                    new String[] { target.getName(), destination.getWorld().getName() });
+            return ReviveResult.NOT_DEAD;
+        }
+
+        if (tier != null) {
+            validator.consumeOne(actor.getInventory(), tier.reviveItem());
+        }
 
         target.setGameMode(GameMode.SURVIVAL);
         AttributeInstance maxHealth = target.getAttribute(Attribute.MAX_HEALTH);
@@ -113,15 +132,6 @@ public final class ReviveManager {
         target.addPotionEffect(new PotionEffect(PotionEffectType.SPEED,
                 SPEED_BUFF_TICKS, 0, true, true, true));
         target.setFireTicks(0);
-
-        // The teleport must succeed before the player is marked alive; otherwise
-        // the player would be counted as revived while stranded at the old location.
-        if (!target.teleport(destination, PlayerTeleportEvent.TeleportCause.PLUGIN)) {
-            plugin.getLogger().log(Level.WARNING,
-                    "Revive teleport for {0} to world {1} failed; player was not marked alive",
-                    new String[] { target.getName(), destination.getWorld().getName() });
-            return ReviveResult.NOT_DEAD;
-        }
 
         plugin.dataStore().markAlive(target.getUniqueId());
 
@@ -170,3 +180,4 @@ public final class ReviveManager {
         return target.getWorld().getSpawnLocation();
     }
 }
+

@@ -11,6 +11,11 @@ import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -334,6 +339,171 @@ class ConfigManagerTest extends PluginTestBase {
 
         // Previously loaded configuration retained unchanged.
         assertEquals(3, plugin.configManager().getBossTiers().size());
+    }
+
+    @Test
+    void failedReloadLogsSevereMessage() throws Exception {
+        // R2-R1-3: a failed reload must be reported via a SEVERE log record.
+        List<LogRecord> records = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        plugin.getLogger().addHandler(handler);
+        try {
+            File config = new File(plugin.getDataFolder(), "config.yml");
+            Files.writeString(config.toPath(), "boss-tiers: [unclosed");
+
+            assertFalse(plugin.configManager().load(), "load must fail on a corrupt config.yml");
+        } finally {
+            plugin.getLogger().removeHandler(handler);
+        }
+
+        assertTrue(
+                records.stream().anyMatch(r -> r.getLevel() == Level.SEVERE
+                        && r.getMessage() != null && r.getMessage().contains("Configuration reload failed")),
+                "a failed reload must produce a SEVERE log record naming the failure, got: "
+                        + records.stream().map(LogRecord::getMessage).toList());
+    }
+
+    @Test
+    void corruptYamlRecoveryReloadsValidConfiguration() throws Exception {
+        File config = new File(plugin.getDataFolder(), "config.yml");
+        Files.writeString(config.toPath(), "boss-tiers: [unclosed");
+
+        assertFalse(plugin.configManager().load(), "load must fail on a corrupt config.yml");
+        assertEquals(3, plugin.configManager().getBossTiers().size());
+
+        // Restore a valid file (Paper's reloadConfig() leaves an empty cache
+        // after a parse failure, so saveConfig() cannot restore the defaults).
+        Files.delete(config.toPath());
+        plugin.saveDefaultConfig();
+
+        assertTrue(plugin.configManager().load(), "load must succeed once the file is valid again");
+        assertEquals(EntityType.ENDER_DRAGON, plugin.configManager().getTier(3).entityType());
+    }
+
+    @Test
+    void missingBossTiersSectionCausesLoadToFailKeepingPreviousConfiguration() {
+        plugin.getConfig().set("boss-tiers", null);
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail when the 'boss-tiers' section is missing");
+
+        // Previously loaded configuration retained unchanged.
+        assertEquals(3, plugin.configManager().getBossTiers().size());
+        assertEquals(EntityType.WARDEN, plugin.configManager().getTier(1).entityType());
+    }
+
+    @Test
+    void nonPositiveTierNumberCausesIaeNamingTierKey() throws Exception {
+        Method loadBossTiers = ConfigManager.class.getDeclaredMethod("loadBossTiers", FileConfiguration.class);
+        loadBossTiers.setAccessible(true);
+
+        for (int tier : new int[] {0, -1}) {
+            YamlConfiguration cfg = new YamlConfiguration();
+            setTier(cfg, "alpha", tier, "ENDER_DRAGON");
+
+            InvocationTargetException ex = assertThrows(
+                    InvocationTargetException.class,
+                    () -> loadBossTiers.invoke(plugin.configManager(), cfg),
+                    "loadBossTiers must reject tier number " + tier);
+
+            assertInstanceOf(IllegalArgumentException.class, ex.getCause());
+            String message = ex.getCause().getMessage();
+            assertTrue(message.contains("alpha"), "message must name the tier key: " + message);
+            assertTrue(message.contains("tier"), "message must mention the tier requirement: " + message);
+        }
+    }
+
+    @Test
+    void duplicateTierNumbersCauseIae() throws Exception {
+        YamlConfiguration cfg = new YamlConfiguration();
+        setTier(cfg, "alpha", 1, "ENDER_DRAGON");
+        setTier(cfg, "beta", 1, "WITHER");
+
+        Method loadBossTiers = ConfigManager.class.getDeclaredMethod("loadBossTiers", FileConfiguration.class);
+        loadBossTiers.setAccessible(true);
+        InvocationTargetException ex = assertThrows(
+                InvocationTargetException.class, () -> loadBossTiers.invoke(plugin.configManager(), cfg));
+
+        assertInstanceOf(IllegalArgumentException.class, ex.getCause());
+        assertTrue(ex.getCause().getMessage().contains("duplicate tier numbers"),
+                "message must describe the duplicate tier numbers: " + ex.getCause().getMessage());
+    }
+
+    @Test
+    void unknownReviveItemMaterialCausesIae() throws Exception {
+        YamlConfiguration cfg = new YamlConfiguration();
+        setTier(cfg, "alpha", 1, "ENDER_DRAGON");
+        cfg.set("boss-tiers.alpha.revive-item.material", "NOT_A_MATERIAL");
+
+        Method loadBossTiers = ConfigManager.class.getDeclaredMethod("loadBossTiers", FileConfiguration.class);
+        loadBossTiers.setAccessible(true);
+        InvocationTargetException ex = assertThrows(
+                InvocationTargetException.class, () -> loadBossTiers.invoke(plugin.configManager(), cfg));
+
+        assertInstanceOf(IllegalArgumentException.class, ex.getCause());
+        String message = ex.getCause().getMessage();
+        assertTrue(message.contains("alpha"), "message must name the tier key: " + message);
+        assertTrue(message.contains("NOT_A_MATERIAL"), "message must name the bad material: " + message);
+    }
+
+    @Test
+    void unknownEntityTypeCausesIaeNamingTierKey() throws Exception {
+        YamlConfiguration cfg = new YamlConfiguration();
+        setTier(cfg, "alpha", 1, "NOT_AN_ENTITY");
+
+        Method loadBossTiers = ConfigManager.class.getDeclaredMethod("loadBossTiers", FileConfiguration.class);
+        loadBossTiers.setAccessible(true);
+        InvocationTargetException ex = assertThrows(
+                InvocationTargetException.class, () -> loadBossTiers.invoke(plugin.configManager(), cfg));
+
+        assertInstanceOf(IllegalArgumentException.class, ex.getCause());
+        String message = ex.getCause().getMessage();
+        assertTrue(message.contains("alpha"), "message must name the tier key: " + message);
+        assertTrue(message.contains("NOT_AN_ENTITY"), "message must name the bad entity type: " + message);
+    }
+
+    @Test
+    void invalidPdcKeyCharactersCauseLoadToFailKeepingPreviousConfiguration() {
+        for (String badKey : new String[] {"Bad Key", "UPPER"}) {
+            plugin.getConfig().set("boss-tiers.warden.revive-item.pdc-key", badKey);
+            plugin.saveConfig();
+
+            assertFalse(plugin.configManager().load(), "load must fail on pdc-key '" + badKey + "'");
+
+            // Previously loaded configuration retained unchanged.
+            assertEquals(EntityType.WARDEN, plugin.configManager().getTier(1).entityType());
+        }
+    }
+
+    @Test
+    void negativeCooldownSecondsAreClampedToZero() {
+        plugin.getConfig().set("penalty.cooldown-seconds", -5);
+        plugin.saveConfig();
+
+        assertTrue(plugin.configManager().load(), "load must succeed for a negative cooldown-seconds (clamped)");
+        assertEquals(0, plugin.configManager().getPenaltyConfig().getCooldownSeconds());
+    }
+
+    @Test
+    void autoSaveMinutesBelowOneAreClampedToOne() {
+        plugin.getConfig().set("data.auto-save-minutes", 0);
+        plugin.saveConfig();
+
+        assertTrue(plugin.configManager().load(), "load must succeed for auto-save-minutes 0 (clamped)");
+        assertEquals(1, plugin.configManager().getAutoSaveMinutes());
     }
 
 }

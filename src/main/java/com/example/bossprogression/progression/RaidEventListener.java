@@ -61,6 +61,11 @@ public final class RaidEventListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onRaidFinish(RaidFinishEvent event) {
+        if (event.getWinners().isEmpty()) {
+            plugin.getLogger().info("Raid finished without winners - victory does not count.");
+            return; // lost raid - no progression
+        }
+
         BossTier next = plugin.progressionManager().getNextAllowedBoss();
         if (next == null || next.type() != TierType.RAID) {
             return; // out-of-sequence raid - no progression

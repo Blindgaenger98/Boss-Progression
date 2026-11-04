@@ -154,6 +154,21 @@ class RaidEventListenerTest extends PluginTestBase {
     }
 
     @Test
+    void raidFinishWithNoWinnersDoesNotAdvance() {
+        setupRaidTier();
+        assertTrue(plugin.progressionManager().setTier(RAID_TIER - 1));
+        Player player = server.addPlayer("RaidHero");
+
+        Raid raid = raidAtCenter();
+        raid.setTotalWaves(6);
+        // Lost raid: the boss died without any surviving player - no winners.
+        server.getPluginManager().callEvent(new RaidFinishEvent(raid, world, List.of()));
+
+        assertEquals(RAID_TIER - 1, plugin.dataStore().getCurrentBossTier());
+        assertFalse(player.getInventory().contains(Material.EMERALD));
+    }
+
+    @Test
     void raidFinishIgnoredWhenNextTierIsNotRaid() {
         setupRaidTier();
         assertTrue(plugin.progressionManager().setTier(0));
@@ -204,3 +219,4 @@ class RaidEventListenerTest extends PluginTestBase {
                 "Winner message must fall back to the material name");
     }
 }
+

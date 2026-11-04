@@ -156,6 +156,104 @@ class ConfigManagerTest extends PluginTestBase {
     }
 
     @Test
+    void zeroEffectDurationTicksCausesLoadToFailKeepingPreviousConfiguration() {
+        plugin.getConfig().set("penalty.effect-duration-ticks", 0);
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail on effect-duration-ticks <= 0");
+
+        // Previously loaded configuration retained unchanged.
+        assertEquals(100, plugin.configManager().getPenaltyConfig().getEffectDurationTicks());
+    }
+
+    @Test
+    void negativeEffectDurationTicksCausesLoadToFailKeepingPreviousConfiguration() {
+        plugin.getConfig().set("penalty.effect-duration-ticks", -1);
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail on negative effect-duration-ticks");
+
+        assertEquals(100, plugin.configManager().getPenaltyConfig().getEffectDurationTicks());
+    }
+
+    @Test
+    void radiusBelowOneCausesLoadToFailKeepingPreviousConfiguration() {
+        plugin.getConfig().set("penalty.radius", 0.5);
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail on penalty radius < 1");
+
+        assertEquals(16.0, plugin.configManager().getPenaltyConfig().getRadius(), 0.0);
+    }
+
+    @Test
+    void radiusAboveHundredCausesLoadToFailKeepingPreviousConfiguration() {
+        plugin.getConfig().set("penalty.radius", 101.0);
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail on penalty radius > 100");
+
+        assertEquals(16.0, plugin.configManager().getPenaltyConfig().getRadius(), 0.0);
+    }
+
+    @Test
+    void negativeAmplifierCausesLoadToFailKeepingPreviousConfiguration() {
+        plugin.getConfig().set("penalty.wither-amplifier", -1);
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail on negative wither-amplifier");
+
+        assertEquals(1, plugin.configManager().getPenaltyConfig().getWitherAmplifier());
+    }
+
+    @Test
+    void amplifierAbove255CausesLoadToFailKeepingPreviousConfiguration() {
+        plugin.getConfig().set("penalty.slowness-amplifier", 256);
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail on slowness-amplifier > 255");
+
+        assertEquals(3, plugin.configManager().getPenaltyConfig().getSlownessAmplifier());
+    }
+
+    @Test
+    void negativeLightningDamagePercentCausesLoadToFailKeepingPreviousConfiguration() {
+        plugin.getConfig().set("penalty.lightning-damage-percent", -1.0);
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail on negative lightning-damage-percent");
+
+        assertEquals(25.0, plugin.configManager().getPenaltyConfig().getLightningDamagePercent(), 0.0);
+    }
+
+    @Test
+    void lightningDamagePercentAboveHundredCausesLoadToFailKeepingPreviousConfiguration() {
+        plugin.getConfig().set("penalty.lightning-damage-percent", 100.1);
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail on lightning-damage-percent > 100");
+
+        assertEquals(25.0, plugin.configManager().getPenaltyConfig().getLightningDamagePercent(), 0.0);
+    }
+
+    @Test
+    void boundaryPenaltyValuesAreAcceptedOnReload() {
+        plugin.getConfig().set("penalty.radius", 1.0);
+        plugin.getConfig().set("penalty.wither-amplifier", 0);
+        plugin.getConfig().set("penalty.slowness-amplifier", 255);
+        plugin.getConfig().set("penalty.effect-duration-ticks", 1);
+        plugin.getConfig().set("penalty.lightning-damage-percent", 100.0);
+        plugin.saveConfig();
+
+        assertTrue(plugin.configManager().load(), "load must succeed for boundary penalty values");
+        assertEquals(1.0, plugin.configManager().getPenaltyConfig().getRadius(), 0.0);
+        assertEquals(0, plugin.configManager().getPenaltyConfig().getWitherAmplifier());
+        assertEquals(255, plugin.configManager().getPenaltyConfig().getSlownessAmplifier());
+        assertEquals(1, plugin.configManager().getPenaltyConfig().getEffectDurationTicks());
+        assertEquals(100.0, plugin.configManager().getPenaltyConfig().getLightningDamagePercent(), 0.0);
+    }
+
+    @Test
     void corruptYamlCausesLoadToFailKeepingPreviousConfiguration() throws Exception {
         File config = new File(plugin.getDataFolder(), "config.yml");
         Files.writeString(config.toPath(), "boss-tiers: [unclosed");
@@ -167,3 +265,4 @@ class ConfigManagerTest extends PluginTestBase {
     }
 
 }
+

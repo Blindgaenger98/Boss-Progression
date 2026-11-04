@@ -231,13 +231,38 @@ public final class ConfigManager {
         if (s == null) {
             s = new org.bukkit.configuration.MemoryConfiguration();
         }
+        double radius = s.getDouble("radius", 16.0);
+        if (radius < 1.0 || radius > 100.0) {
+            throw new IllegalArgumentException(
+                    "penalty: 'radius' must be 1..100");
+        }
+        int witherAmplifier = s.getInt("wither-amplifier", 1);
+        if (witherAmplifier < 0 || witherAmplifier > 255) {
+            throw new IllegalArgumentException(
+                    "penalty: 'wither-amplifier' must be 0..255");
+        }
+        int slownessAmplifier = s.getInt("slowness-amplifier", 3);
+        if (slownessAmplifier < 0 || slownessAmplifier > 255) {
+            throw new IllegalArgumentException(
+                    "penalty: 'slowness-amplifier' must be 0..255");
+        }
+        int effectDurationTicks = s.getInt("effect-duration-ticks", 100);
+        if (effectDurationTicks <= 0) {
+            throw new IllegalArgumentException(
+                    "penalty: 'effect-duration-ticks' must be > 0");
+        }
+        double lightningDamagePercent = s.getDouble("lightning-damage-percent", 25.0);
+        if (lightningDamagePercent < 0.0 || lightningDamagePercent > 100.0) {
+            throw new IllegalArgumentException(
+                    "penalty: 'lightning-damage-percent' must be 0..100");
+        }
         return new PenaltyConfig(
                 s.getBoolean("enabled", true),
-                s.getDouble("radius", 16.0),
-                s.getInt("wither-amplifier", 1),
-                s.getInt("slowness-amplifier", 3),
-                s.getInt("effect-duration-ticks", 100),
-                s.getDouble("lightning-damage-percent", 25.0),
+                radius,
+                witherAmplifier,
+                slownessAmplifier,
+                effectDurationTicks,
+                lightningDamagePercent,
                 Math.max(0, s.getInt("cooldown-seconds", 5)));
     }
 

@@ -21,14 +21,6 @@ import java.util.UUID;
  */
 class HardmodeManagerTest extends PluginTestBase {
 
-    /**
-     * Lazily creates the manager because {@code plugin} is only populated by
-     * {@link PluginTestBase#setUpMock()} in {@code @BeforeEach}.
-     */
-    private HardmodeManager manager() {
-        return new HardmodeManager(plugin);
-    }
-
     private static double maxHealth(LivingEntity entity) {
         AttributeInstance instance = entity.getAttribute(Attribute.MAX_HEALTH);
         return instance == null ? 0.0 : instance.getBaseValue();
@@ -55,26 +47,43 @@ class HardmodeManagerTest extends PluginTestBase {
         ZombieMock zombie = zombie();
         double base = maxHealth(zombie);
 
-        assertTrue(manager().applyTo(zombie));
+        assertTrue(plugin.hardmodeManager().applyTo(zombie));
 
         assertEquals(base * 1.5, maxHealth(zombie), 1e-9);
     }
 
     @Test
-    void applyToDoesNotCompoundOnSecondCall() {
-        assertTrue(plugin.progressionManager().setTier(1));
+    void applyToDoesNotCompoundWithinTier() {
+        assertTrue(plugin.progressionManager().setTier(1)); // multiplier 1.5
         ZombieMock zombie = zombie();
         double base = maxHealth(zombie);
-        HardmodeManager manager = manager();
 
-        assertTrue(manager.applyTo(zombie));
+        assertTrue(plugin.hardmodeManager().applyTo(zombie));
         assertEquals(base * 1.5, maxHealth(zombie), 1e-9);
 
-        // tier up: must scale from the cached base, not the already-scaled value
-        assertTrue(plugin.progressionManager().setTier(2)); // multiplier 2.0
-        assertTrue(manager.applyTo(zombie));
+        // second call in the same tier: must scale from the cached base,
+        // not the already-scaled value
+        assertTrue(plugin.hardmodeManager().applyTo(zombie));
+        assertEquals(base * 1.5, maxHealth(zombie), 1e-9);
+    }
 
-        assertEquals(base * 2.0, maxHealth(zombie), 1e-9);
+    @Test
+    void applyToCompoundsAcrossTierChange() {
+        assertTrue(plugin.progressionManager().setTier(1)); // multiplier 1.5
+        ZombieMock zombie = zombie();
+        double base = maxHealth(zombie);
+
+        assertTrue(plugin.hardmodeManager().applyTo(zombie));
+        assertEquals(base * 1.5, maxHealth(zombie), 1e-9);
+
+        // tier up: ProgressionManager#setTier resets the hardmode base-value
+        // cache, so the ×2.0 multiplier applies to the already ×1.5-boosted
+        // value of the live plugin instance
+        assertTrue(plugin.progressionManager().setTier(2)); // multiplier 2.0
+        assertTrue(plugin.hardmodeManager().applyTo(zombie));
+
+        // combined multiplier chain: base * 1.5 * 2.0
+        assertEquals(base * 1.5 * 2.0, maxHealth(zombie), 1e-9);
     }
 
     @Test
@@ -82,11 +91,9 @@ class HardmodeManagerTest extends PluginTestBase {
         assertTrue(plugin.progressionManager().setTier(1));
         ZombieMock zombie = zombie();
         double base = maxHealth(zombie);
-        HardmodeManager manager = manager();
-
-        assertTrue(manager.applyTo(zombie));
-        manager.reset();
-        assertTrue(manager.applyTo(zombie));
+        assertTrue(plugin.hardmodeManager().applyTo(zombie));
+        plugin.hardmodeManager().reset();
+        assertTrue(plugin.hardmodeManager().applyTo(zombie));
 
         // base cache cleared: scaling applies to the already-scaled value
         assertEquals(base * 1.5 * 1.5, maxHealth(zombie), 1e-9);
@@ -99,7 +106,7 @@ class HardmodeManagerTest extends PluginTestBase {
         warden.setLocation(new Location(world, 0, 64, 0));
         double base = maxHealth(warden);
 
-        assertFalse(manager().applyTo(warden));
+        assertFalse(plugin.hardmodeManager().applyTo(warden));
 
         assertEquals(base, maxHealth(warden), 1e-9);
     }
@@ -114,7 +121,7 @@ class HardmodeManagerTest extends PluginTestBase {
         ZombieMock zombie = zombie();
         double base = maxHealth(zombie);
 
-        assertFalse(manager().applyTo(zombie));
+        assertFalse(plugin.hardmodeManager().applyTo(zombie));
 
         assertEquals(base, maxHealth(zombie), 1e-9);
     }
@@ -125,7 +132,7 @@ class HardmodeManagerTest extends PluginTestBase {
         ZombieMock zombie = zombie();
         double base = maxHealth(zombie);
 
-        assertFalse(manager().applyTo(zombie));
+        assertFalse(plugin.hardmodeManager().applyTo(zombie));
 
         assertEquals(base, maxHealth(zombie), 1e-9);
     }

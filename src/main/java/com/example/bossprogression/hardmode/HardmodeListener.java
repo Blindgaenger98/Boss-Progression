@@ -49,7 +49,9 @@ public final class HardmodeListener implements Listener {
                 && player.getFoodLevel() < 20
                 && event.getFoodLevel() == 20) {
             // Cap food at 19: block the automatic regeneration tick reaching 20.
-            player.setFoodLevel(19);
+            // The server reapplies event.getFoodLevel() after this event, so the cap
+            // must be applied to the event value, not to the player.
+            event.setFoodLevel(19);
         }
     }
 

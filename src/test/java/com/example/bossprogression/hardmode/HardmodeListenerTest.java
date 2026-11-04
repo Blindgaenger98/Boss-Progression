@@ -21,11 +21,14 @@ class HardmodeListenerTest extends PluginTestBase {
     @Test
     void foodRegenerationCappedAt19WhenNerfEnabled() {
         Player player = server.addPlayer("HungryHero");
-        player.setFoodLevel(19);
+        player.setFoodLevel(15);
 
-        server.getPluginManager().callEvent(new FoodLevelChangeEvent(player, 20, null));
+        FoodLevelChangeEvent event = new FoodLevelChangeEvent(player, 20, null);
+        server.getPluginManager().callEvent(event);
 
-        assertEquals(19, player.getFoodLevel());
+        // Post-Application-Assertion: the server reapplies event.getFoodLevel()
+        // after the event, so the cap must have been applied to the event itself.
+        assertEquals(19, event.getFoodLevel());
     }
 
     @Test
@@ -84,3 +87,4 @@ class HardmodeListenerTest extends PluginTestBase {
         assertFalse(event.isCancelled());
     }
 }
+

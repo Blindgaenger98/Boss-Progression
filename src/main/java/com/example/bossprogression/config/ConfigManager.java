@@ -176,6 +176,10 @@ public final class ConfigManager {
                         "boss-tiers." + key + ": unknown revive-item material '" + itemSec.getString("material") + "'");
             }
             int cmd = itemSec.getInt("custom-model-data", 0);
+            if (cmd < 0 || cmd > 65535) {
+                throw new IllegalArgumentException(
+                        "boss-tiers." + key + ": 'custom-model-data' must be 0..65535");
+            }
             String itemName = itemSec.getString("display-name", "&aRevive Item");
             String pdcKey = itemSec.getString("pdc-key", "");
             if (!pdcKey.matches("^[a-z0-9_\\-]+$")) {

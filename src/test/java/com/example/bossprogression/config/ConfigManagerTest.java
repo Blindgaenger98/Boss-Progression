@@ -98,6 +98,45 @@ class ConfigManagerTest extends PluginTestBase {
     }
 
     @Test
+    void negativeCustomModelDataCausesLoadToFailKeepingPreviousConfiguration() {
+        plugin.getConfig().set("boss-tiers.warden.revive-item.custom-model-data", -1);
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail on a negative custom-model-data");
+
+        // Previously loaded configuration retained unchanged.
+        assertEquals(EntityType.WARDEN, plugin.configManager().getTier(1).entityType());
+        assertEquals(1001, plugin.configManager().getTier(1).reviveItem().getCustomModelData());
+    }
+
+    @Test
+    void outOfRangeCustomModelDataCausesLoadToFailKeepingPreviousConfiguration() {
+        plugin.getConfig().set("boss-tiers.warden.revive-item.custom-model-data", 70000);
+        plugin.saveConfig();
+
+        assertFalse(plugin.configManager().load(), "load must fail on a custom-model-data > 65535");
+
+        // Previously loaded configuration retained unchanged.
+        assertEquals(EntityType.WARDEN, plugin.configManager().getTier(1).entityType());
+        assertEquals(1001, plugin.configManager().getTier(1).reviveItem().getCustomModelData());
+    }
+
+    @Test
+    void boundaryCustomModelDataValuesAreAcceptedOnReload() {
+        plugin.getConfig().set("boss-tiers.warden.revive-item.custom-model-data", 0);
+        plugin.saveConfig();
+
+        assertTrue(plugin.configManager().load(), "load must succeed for custom-model-data 0");
+        assertEquals(0, plugin.configManager().getTier(1).reviveItem().getCustomModelData());
+
+        plugin.getConfig().set("boss-tiers.warden.revive-item.custom-model-data", 65535);
+        plugin.saveConfig();
+
+        assertTrue(plugin.configManager().load(), "load must succeed for custom-model-data 65535");
+        assertEquals(65535, plugin.configManager().getTier(1).reviveItem().getCustomModelData());
+    }
+
+    @Test
     void emptyPdcKeyCausesLoadToFailKeepingPreviousConfiguration() {
         plugin.getConfig().set("boss-tiers.warden.revive-item.pdc-key", "");
         plugin.saveConfig();

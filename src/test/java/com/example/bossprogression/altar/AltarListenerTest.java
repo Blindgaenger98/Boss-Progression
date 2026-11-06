@@ -24,6 +24,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -156,6 +157,33 @@ class AltarListenerTest extends PluginTestBase {
                 "the player item must stay in the player inventory");
         assertEquals(guiItemsBefore, countItems(top),
                 "no item may be transferred into the altar GUI");
+    }
+
+    /**
+     * R2-R3-8 (Issue #27, point 5): a {@code InventoryClickEvent} whose
+     * inventory holder is NOT an {@link AltarGuiHolder} (e.g. a plain chest
+     * GUI) must be ignored entirely — the event must not be cancelled and no
+     * altar processing may run.
+     */
+    @Test
+    void clickInForeignGuiWithoutAltarHolderIsLeftUntouched() {
+        PlayerMock player = server.addPlayer("Chatter");
+        Inventory chest = server.createInventory(null, 9, "Chest");
+        player.openInventory(chest);
+        assertNotNull(player.getOpenInventory().getTopInventory(),
+                "precondition: the chest inventory must be open");
+        assertFalse(player.getOpenInventory().getTopInventory().getHolder()
+                instanceof AltarGuiHolder, "precondition: no altar holder involved");
+
+        InventoryClickEvent event = new InventoryClickEvent(
+                player.getOpenInventory(), InventoryType.SlotType.CONTAINER,
+                0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        server.getPluginManager().callEvent(event);
+
+        assertFalse(event.isCancelled(),
+                "a click in a foreign GUI must not be cancelled by AltarListener");
+        assertNull(player.nextComponentMessage(),
+                "no altar feedback may be sent for a foreign GUI");
     }
 
     @Test

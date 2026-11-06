@@ -3,6 +3,7 @@ package com.example.bossprogression.altar;
 import com.example.bossprogression.PluginTestBase;
 import com.example.bossprogression.config.BossTier;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.inventory.Inventory;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
@@ -208,6 +209,81 @@ class AltarManagerTest extends PluginTestBase {
             assertEquals(holder.getSlotOwner(slot), reopened.getSlotOwner(slot),
                     "slot " + slot + " must be reproducible across GUI opens");
         }
+    }
+
+    /**
+     * R2-R3-8 (Issue #27, point 8): with fewer dead players than GUI slots,
+     * only the first N slots may be filled — the remaining slots must stay
+     * empty (null) and carry no slot-owner mapping.
+     */
+    @Test
+    void guiWithFewerDeadPlayersThanSlotsLeavesRemainingSlotsEmpty() {
+        setupAltar();
+        PlayerMock dead1 = addDeadPlayer("DeadOne");
+        PlayerMock dead2 = addDeadPlayer("DeadTwo");
+        PlayerMock dead3 = addDeadPlayer("DeadThree");
+
+        PlayerMock actor = server.addPlayer("Priest");
+        assertTrue(plugin.altarManager().openGui(actor));
+        Inventory top = topInventory(actor);
+        AltarGuiHolder holder = (AltarGuiHolder) top.getHolder();
+
+        // The first N slots are filled with the dead players' heads ...
+        for (int slot = 0; slot < 3; slot++) {
+            assertNotNull(top.getItem(slot),
+                    "slot " + slot + " must hold a dead-player entry");
+            assertEquals(Material.PLAYER_HEAD, top.getItem(slot).getType());
+        }
+        // openGui fills the slots in UUID-string order (Fix caeb270), so
+        // resolve the expected order the same way instead of assuming
+        // creation order.
+        java.util.List<java.util.UUID> sorted = java.util.List.of(dead1, dead2, dead3).stream()
+                .map(PlayerMock::getUniqueId)
+                .sorted(java.util.Comparator.comparing(java.util.UUID::toString))
+                .toList();
+        assertEquals(sorted.get(0), holder.getSlotOwner(0));
+        assertEquals(sorted.get(1), holder.getSlotOwner(1));
+        assertEquals(sorted.get(2), holder.getSlotOwner(2));
+
+        // ... and every remaining slot stays empty (null item, no mapping).
+        for (int slot = 3; slot < 27; slot++) {
+            assertNull(top.getItem(slot), "slot " + slot + " must stay empty");
+            assertNull(holder.getSlotOwner(slot),
+                    "slot " + slot + " must not carry a slot-owner mapping");
+        }
+    }
+
+    /**
+     * R2-R3-8 (Issue #27, point 4): a dead player listed in the GUI that has
+     * since gone offline must be silently skipped by {@code handleGuiClick}
+     * — no revive is performed, the victim stays dead and the actor's item is
+     * not consumed.
+     */
+    @Test
+    void clickingSlotOfOfflineDeadPlayerIsSilentlyIgnored() {
+        setupAltar();
+        PlayerMock victim = addDeadPlayer("Ghost");
+        PlayerMock actor = server.addPlayer("Healer");
+
+        BossTier tier1 = plugin.configManager().getTier(1);
+        assertNotNull(tier1);
+        actor.getInventory().setItem(0, tier1.reviveItem().createItem(plugin, 1));
+
+        assertTrue(plugin.altarManager().openGui(actor));
+        AltarGuiHolder holder = (AltarGuiHolder) topInventory(actor).getHolder();
+        assertEquals(victim.getUniqueId(), holder.getSlotOwner(0));
+
+        // The listed victim logs out while the GUI is open.
+        assertTrue(victim.disconnect(), "precondition: the dead player must disconnect");
+        assertNull(org.bukkit.Bukkit.getPlayer(victim.getUniqueId()),
+                "precondition: the dead player must be offline");
+
+        plugin.altarManager().handleGuiClick(actor, holder, 0);
+
+        assertTrue(plugin.dataStore().isDead(victim.getUniqueId()),
+                "an offline dead player must not be revived");
+        assertNotNull(actor.getInventory().getItem(0),
+                "the actor's revive item must not be consumed for an offline target");
     }
 
     /** @return the top inventory of the player's currently open view (the altar GUI). */

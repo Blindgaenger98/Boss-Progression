@@ -63,9 +63,21 @@ public final class BossAdminCommand implements TabExecutor {
             plugin.messages().send(sender, "usage.bossadmin-invalid-tier", Map.of("input", args[1]));
             return;
         }
+        // Issue #28: tier 0 is a destructive full Permadeath reset - require an
+        // explicit second step (`settier 0 confirm`) before it runs.
+        if (tier == 0 && (args.length < 3 || !"confirm".equalsIgnoreCase(args[2]))) {
+            plugin.messages().send(sender, "usage.bossadmin-settier-confirm");
+            plugin.getLogger().warning("Admin " + sender.getName()
+                    + " attempted a tier-0 reset without confirmation - blocked");
+            return;
+        }
         if (plugin.progressionManager().setTier(tier)) {
             plugin.messages().send(sender, "boss-status.current-tier",
                     Map.of("tier", String.valueOf(tier)));
+            if (tier == 0) {
+                plugin.getLogger().warning("Admin " + sender.getName()
+                        + " performed a confirmed tier-0 Permadeath reset");
+            }
             plugin.getLogger().info("Admin " + sender.getName() + " set boss tier to " + tier);
         } else {
             plugin.messages().send(sender, "usage.bossadmin-tier-range",
@@ -186,6 +198,13 @@ public final class BossAdminCommand implements TabExecutor {
                 default -> {
                     // no further completions
                 }
+            }
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("settier") && "0".equals(args[1])) {
+            // Issue #28: the tier-0 reset only completes with the confirm keyword.
+            String prefix = args[2].toLowerCase(Locale.ROOT);
+            if ("confirm".startsWith(prefix)) {
+                return List.of("confirm");
             }
         }
         return Collections.emptyList();

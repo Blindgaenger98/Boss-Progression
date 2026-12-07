@@ -132,6 +132,56 @@ class BossAdminCommandTest extends PluginTestBase {
     }
 
     @Test
+    void settierZeroWithoutConfirmDoesNotResetPermadeathState() {
+        // Issue #28: an unconfirmed `settier 0` must NOT wipe the dead-player list.
+        PlayerMock admin = admin();
+        PlayerMock fallen = server.addPlayer("Fallen");
+        plugin.dataStore().markDead(fallen.getUniqueId());
+        plugin.dataStore().setCurrentBossTier(2);
+
+        CommandResult result = server.execute("bossadmin", admin, "settier", "0");
+
+        assertTrue(plugin.dataStore().isDead(fallen.getUniqueId()),
+                "settier 0 without confirmation must not clear the dead-player list");
+        assertEquals(2, plugin.dataStore().getCurrentBossTier(),
+                "settier 0 without confirmation must not change the tier");
+        assertEquals(LegacyComponentSerializer.legacySection().deserialize(
+                        plugin.messages().raw("usage.bossadmin-settier-confirm")),
+                admin.nextComponentMessage());
+        assertNull(admin.nextComponentMessage());
+    }
+
+    @Test
+    void settierZeroWithConfirmResetsPermadeathState() {
+        // Issue #28: `settier 0 confirm` executes the full reset.
+        PlayerMock admin = admin();
+        PlayerMock fallen = server.addPlayer("Fallen");
+        plugin.dataStore().markDead(fallen.getUniqueId());
+        plugin.dataStore().setCurrentBossTier(2);
+
+        CommandResult result = server.execute("bossadmin", admin, "settier", "0", "confirm");
+
+        assertFalse(plugin.dataStore().isDead(fallen.getUniqueId()),
+                "confirmed settier 0 must clear the dead-player list");
+        assertEquals(0, plugin.dataStore().getCurrentBossTier());
+        assertEquals(LegacyComponentSerializer.legacySection().deserialize(
+                        plugin.messages().raw("boss-status.current-tier", Map.of("tier", "0"))),
+                admin.nextComponentMessage());
+        assertNull(admin.nextComponentMessage());
+    }
+
+    @Test
+    void settierZeroTabCompletionOffersConfirm() {
+        // Issue #28: the third argument of `settier 0` completes to `confirm`.
+        PlayerMock admin = admin();
+
+        java.util.List<String> completions = new BossAdminCommand(plugin)
+                .onTabComplete(admin, null, "bossadmin", new String[] {"settier", "0", ""});
+
+        assertEquals(java.util.List.of("confirm"), completions);
+    }
+
+    @Test
     void forceReviveRunsThroughCentralReviveManagerAccessor() {
         // F3: /bossadmin revive must use the central plugin.reviveManager()
         // instance (created once in onEnable) instead of its own ad-hoc one.

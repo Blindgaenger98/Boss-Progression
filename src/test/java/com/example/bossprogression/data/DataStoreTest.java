@@ -11,10 +11,16 @@ import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -181,15 +187,104 @@ class DataStoreTest extends PluginTestBase {
         assertTrue(store.getDeadPlayers().isEmpty());
         assertNull(store.getAltarLocation());
 
-        // Original corrupt file moved to .bak.
-        File bakFile = new File(plugin.getDataFile().getParentFile(), "data.yml.bak");
-        assertTrue(bakFile.exists(), "corrupt data.yml must be moved to data.yml.bak");
+        // Original corrupt file moved to a timestamped quarantine backup.
+        File quarantine = findQuarantineBackup();
+        assertNotNull(quarantine, "corrupt data.yml must be moved to data.yml.corrupt-<timestamp>");
 
         // A fresh valid data.yml is written with defaults.
         assertTrue(plugin.getDataFile().exists(), "a valid data.yml must be re-created after quarantine");
         byte[] content = Files.readAllBytes(plugin.getDataFile().toPath());
         String yaml = new String(content);
         assertTrue(yaml.contains("current_boss_tier: 0"), "re-created data.yml must contain tier 0");
+    }
+
+    @Test
+    void corruptDataFileSurvivesShutdownWithSevereLog() throws Exception {
+        // Issue #53 regression: a corrupt data.yml must never be overwritten
+        // (not even by the final shutdown save) and must produce a SEVERE log.
+        byte[] corruptBytes = "current_boss_tier: 7\n  {{{ broken: [".getBytes();
+        Path dataFile = plugin.getDataFile().toPath();
+        Files.write(dataFile, corruptBytes);
+
+        // Capture the plugin's JUL output to assert the SEVERE log.
+        List<LogRecord> logRecords = new ArrayList<>();
+        Handler captureHandler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                logRecords.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        java.util.logging.Logger logger = plugin.getLogger();
+        logger.addHandler(captureHandler);
+
+        DataStore store = new DataStore(plugin);
+        store.load();
+        store.shutdown();
+        logger.removeHandler(captureHandler);
+
+        // Corrupt original preserved verbatim in the timestamped quarantine.
+        File quarantine = findQuarantineBackup();
+        assertNotNull(quarantine, "corrupt data.yml must be quarantined to data.yml.corrupt-<timestamp>");
+        assertArrayEquals(corruptBytes, Files.readAllBytes(quarantine.toPath()),
+                "quarantine backup must contain the original corrupt bytes");
+        assertTrue(quarantine.getName().matches("data\\.yml\\.corrupt-\\d{8}-\\d{6}"),
+                "quarantine name must be data.yml.corrupt-<timestamp>, was: " + quarantine.getName());
+
+        // SEVERE log emitted for the corruption.
+        assertTrue(logRecords.stream().anyMatch(r -> r.getLevel().intValue() >= Level.SEVERE.intValue()),
+                "corrupt data.yml must produce a SEVERE log entry");
+
+        // shutdown() wrote fresh defaults to the (now clean) data.yml path.
+        assertTrue(plugin.getDataFile().exists());
+        assertTrue(new String(Files.readAllBytes(dataFile)).contains("current_boss_tier: 0"));
+    }
+
+    @Test
+    void corruptQuarantineUsesUniqueTimestampedNames() throws Exception {
+        // Two consecutive corruptions must not overwrite each other's backup:
+        // the old fixed .bak name with REPLACE_EXISTING lost earlier copies.
+        byte[] corruptBytes = "{{{ not yaml".getBytes();
+        Path dataFile = plugin.getDataFile().toPath();
+
+        Files.write(dataFile, corruptBytes);
+        DataStore first = new DataStore(plugin);
+        first.load();
+
+        Files.write(dataFile, corruptBytes);
+        DataStore second = new DataStore(plugin);
+        second.load();
+
+        try (var stream = Files.list(plugin.getDataFile().getParentFile().toPath())) {
+            long backups = stream
+                    .filter(p -> p.getFileName().toString().startsWith("data.yml.corrupt-"))
+                    .count();
+            assertEquals(2, backups, "each corruption event needs its own timestamped backup");
+        }
+    }
+
+    /** Last quarantine backup matching {@code data.yml.corrupt-*}, or null. */
+    private File findQuarantineBackup() {
+        File[] matches = plugin.getDataFile().getParentFile().listFiles(
+                (dir, name) -> name.startsWith("data.yml.corrupt-"));
+        if (matches == null || matches.length == 0) {
+            return null;
+        }
+        // listFiles order is unspecified; pick the most recently modified.
+        File latest = matches[0];
+        for (File candidate : matches) {
+            if (candidate.lastModified() > latest.lastModified()) {
+                latest = candidate;
+            }
+        }
+        return latest;
     }
 
     private static int readAutoSaveTaskId(DataStore store) throws Exception {

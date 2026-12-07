@@ -10,7 +10,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -36,6 +37,13 @@ public final class DataStore {
 
     private volatile boolean dirty = false;
     private int autoSaveTaskId = -1;
+
+    /**
+     * Set when a corrupt data.yml could not be quarantined (move failed). While
+     * true, {@link #save()} refuses to write to the data file so the corrupt
+     * original is never overwritten with defaults (Issue #53: data-loss risk).
+     */
+    private volatile boolean writeBlocked = false;
 
     public DataStore(BossProgressionPlugin plugin) {
         this.plugin = plugin;
@@ -84,17 +92,31 @@ public final class DataStore {
                 }
             }
         } catch (Exception e) {
-            // Corrupt data.yml (e.g. written mid-crash): quarantine it to
-            // data.yml.bak and start with defaults so the plugin can still boot.
+            // Corrupt data.yml (e.g. written mid-crash): quarantine it to a
+            // timestamped backup (data.yml.corrupt-<timestamp>) so no later
+            // save can ever overwrite the corrupt original, then start with
+            // defaults so the plugin can still boot (Issue #53).
             corrupted = true;
+            writeBlocked = false;
             plugin.getLogger().log(Level.SEVERE,
-                    "Corrupt data.yml detected - quarantining to data.yml.bak and starting with defaults", e);
-            File backup = new File(file.getParentFile(), file.getName() + ".bak");
+                    "Corrupt data.yml detected - quarantining to a timestamped backup "
+                            + "and starting with defaults", e);
+            File backup = uniqueQuarantineTarget();
             try {
-                Files.move(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                // No REPLACE_EXISTING: the timestamped name is unique, and a
+                // collision means something unexpected is going on - better to
+                // fail loudly below than to overwrite an earlier backup.
+                Files.move(file.toPath(), backup.toPath());
+                plugin.getLogger().info("Quarantined corrupt data.yml to " + backup);
             } catch (IOException moveFailure) {
+                // Worst case: the corrupt file cannot be moved out of the way.
+                // Block all further writes so save()/shutdown() can never
+                // overwrite the only remaining copy of the user's data.
+                writeBlocked = true;
                 plugin.getLogger().log(Level.SEVERE,
-                        "Failed to quarantine corrupt data.yml to " + backup, moveFailure);
+                        "Failed to quarantine corrupt data.yml to " + backup
+                                + " - refusing to overwrite data.yml until the file is fixed manually",
+                        moveFailure);
             }
             this.yaml = null;
             this.currentBossTier = 0;
@@ -114,8 +136,33 @@ public final class DataStore {
                 altarLocation != null ? altarLocation.getWorld().getName() : "none"));
     }
 
+    /**
+     * Builds the unique quarantine target {@code data.yml.corrupt-<timestamp>}
+     * for a corrupt data file (Issue #53). The timestamp has second resolution;
+     * if a backup with the same name already exists (two corruptions within the
+     * same second) a counter suffix is appended. The returned path never exists
+     * yet, so quarantining can never overwrite an earlier backup.
+     */
+    private File uniqueQuarantineTarget() {
+        String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+        File dir = file.getParentFile();
+        File backup = new File(dir, file.getName() + ".corrupt-" + stamp);
+        int counter = 1;
+        while (backup.exists()) {
+            backup = new File(dir, file.getName() + ".corrupt-" + stamp + "-" + counter++);
+        }
+        return backup;
+    }
+
     /** Writes state to disk synchronously. Safe to call from the main thread only. */
     public synchronized void save() {
+        if (writeBlocked) {
+            // A corrupt data.yml could not be quarantined (Issue #53): never
+            // overwrite the only remaining copy with defaults.
+            plugin.getLogger().severe("Skipping data.yml save: a corrupt data.yml could not be "
+                    + "quarantined, refusing to overwrite it. Fix or remove the file manually.");
+            return;
+        }
         if (yaml == null) {
             yaml = new YamlConfiguration();
         }

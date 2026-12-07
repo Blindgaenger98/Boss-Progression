@@ -87,4 +87,3 @@ class HardmodeListenerTest extends PluginTestBase {
         assertFalse(event.isCancelled());
     }
 }
-

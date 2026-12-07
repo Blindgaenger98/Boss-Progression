@@ -175,4 +175,3 @@ class BossDeathListenerTest extends PluginTestBase {
                 "Exactly one revive item must be dropped for one effective kill");
     }
 }
-

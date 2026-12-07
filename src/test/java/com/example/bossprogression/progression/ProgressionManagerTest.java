@@ -184,4 +184,3 @@ class ProgressionManagerTest extends PluginTestBase {
         return instance == null ? 0.0 : instance.getBaseValue();
     }
 }
-

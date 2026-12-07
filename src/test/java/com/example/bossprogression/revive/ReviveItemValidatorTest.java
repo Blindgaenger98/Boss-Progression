@@ -224,4 +224,3 @@ class ReviveItemValidatorTest extends PluginTestBase {
         }
     }
 }
-

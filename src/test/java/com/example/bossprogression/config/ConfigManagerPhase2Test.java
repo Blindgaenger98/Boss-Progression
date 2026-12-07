@@ -161,4 +161,3 @@ class ConfigManagerPhase2Test extends PluginTestBase {
                 "required-raid-waves", 3));
     }
 }
-

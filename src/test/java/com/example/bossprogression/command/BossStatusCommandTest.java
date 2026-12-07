@@ -145,4 +145,3 @@ class BossStatusCommandTest extends PluginTestBase {
         assertEquals(expectedFirst, withoutArgs.nextComponentMessage().toString());
     }
 }
-

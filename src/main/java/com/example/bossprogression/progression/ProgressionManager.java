@@ -72,7 +72,10 @@ public final class ProgressionManager {
         Component actionbar = LegacyComponentSerializer.legacySection().deserialize(
                 plugin.messages().raw(globalMessageKey(defeated), placeholders));
         for (var player : plugin.getServer().getOnlinePlayers()) {
-            player.sendActionBar(actionbar);
+            // Disconnect guard (Issue #34): skip players who quit mid-iteration.
+            if (player.isOnline()) {
+                player.sendActionBar(actionbar);
+            }
         }
 
         plugin.getLogger().info("Progression advanced to tier " + next + " (" + describe(defeated) + ")");

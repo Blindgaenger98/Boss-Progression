@@ -101,13 +101,19 @@ public final class Messages {
 
     public void broadcast(String key) {
         for (Player p : plugin.getServer().getOnlinePlayers()) {
-            p.sendMessage(raw(key));
+            // Disconnect guard: a player may quit between the server snapshot
+            // and this send (Issue #34) — skip anyone no longer online.
+            if (p.isOnline()) {
+                p.sendMessage(raw(key));
+            }
         }
     }
 
     public void broadcast(String key, Map<String, String> placeholders) {
         for (Player p : plugin.getServer().getOnlinePlayers()) {
-            p.sendMessage(raw(key, placeholders));
+            if (p.isOnline()) {
+                p.sendMessage(raw(key, placeholders));
+            }
         }
     }
 }

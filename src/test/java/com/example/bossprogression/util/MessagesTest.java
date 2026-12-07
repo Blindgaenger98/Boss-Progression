@@ -2,11 +2,16 @@ package com.example.bossprogression.util;
 
 import com.example.bossprogression.BossProgressionPlugin;
 import com.example.bossprogression.PluginTestBase;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -112,5 +117,48 @@ class MessagesTest extends PluginTestBase {
         assertEquals(
                 "§8[§6BossProgress§8] §cThis command can only be used by players.",
                 messages().raw("player-only", null));
+    }
+
+    /**
+     * Issue #34 regression: a player that disconnects while the broadcast
+     * iteration is in flight must be skipped ({@code isOnline()} guard) —
+     * no error is raised and the remaining online players still receive the
+     * message; the disconnected player receives nothing.
+     */
+    @Test
+    void broadcastSkipsPlayerThatDisconnectedMidFlight() {
+        PlayerMock stayer = server.addPlayer("Stayer");
+        PlayerMock leaver = server.addPlayer("Leaver");
+        assertTrue(leaver.disconnect(), "precondition: the player must disconnect");
+        assertFalse(leaver.isOnline(), "precondition: the disconnected player is no longer online");
+
+        String raw = messages().raw("boss-killed.global",
+                Map.of("boss", "Wither", "tier", "1"));
+        // Round trip through Component serialization, as the message travels
+        // on the wire (see ProgressionManagerTest#advanceBroadcastsGlobalMessage).
+        LegacyComponentSerializer legacy = LegacyComponentSerializer.legacySection();
+        String expected = legacy.serialize(legacy.deserialize(raw));
+
+        assertDoesNotThrow(() -> messages().broadcast("boss-killed.global",
+                Map.of("boss", "Wither", "tier", "1")));
+
+        assertEquals(expected, stayer.nextMessage(),
+                "the still-online player must receive the broadcast");
+        assertNull(leaver.nextMessage(),
+                "the disconnected player must not receive the broadcast");
+    }
+
+    /**
+     * Issue #34 regression: broadcasting when every player has disconnected
+     * must not raise an error (neither overload).
+     */
+    @Test
+    void broadcastWithoutAnyOnlinePlayerDoesNotThrow() {
+        PlayerMock player = server.addPlayer("Solo");
+        assertTrue(player.disconnect());
+
+        assertDoesNotThrow(() -> messages().broadcast("boss-killed.global"));
+        assertDoesNotThrow(() -> messages().broadcast("boss-killed.global",
+                Map.of("boss", "Wither", "tier", "1")));
     }
 }

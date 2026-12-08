@@ -9,6 +9,7 @@ import org.bukkit.command.TabExecutor;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * /boss - shows the current progression state.
@@ -30,7 +31,7 @@ public final class BossStatusCommand implements TabExecutor {
 
         int tier = plugin.progressionManager().getCurrentTier();
         plugin.messages().send(sender, "boss-status.current-tier",
-                java.util.Map.of("tier", String.valueOf(tier)));
+                Map.of("tier", String.valueOf(tier)));
 
         if (plugin.progressionManager().isProgressionComplete()) {
             plugin.messages().send(sender, "boss-status.all-completed");
@@ -40,14 +41,14 @@ public final class BossStatusCommand implements TabExecutor {
         BossTier next = plugin.progressionManager().getNextAllowedBoss();
         if (next != null) {
             plugin.messages().send(sender, "boss-status.next-boss",
-                    java.util.Map.of("boss", next.displayName(), "tier", String.valueOf(next.tierNumber())));
+                    Map.of("boss", next.displayName(), "tier", String.valueOf(next.tierNumber())));
         }
 
         ReviveItemValidator validator = plugin.reviveManager().validator();
         BossTier unlocked = validator.latestUnlockedTier();
         if (unlocked != null) {
             plugin.messages().send(sender, "boss-status.revive-item",
-                    java.util.Map.of("item", unlocked.reviveItem().displayNameOrMaterialName()));
+                    Map.of("item", unlocked.reviveItem().displayNameOrMaterialName()));
         }
         return true;
     }

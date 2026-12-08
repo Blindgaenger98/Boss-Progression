@@ -24,6 +24,18 @@ import java.util.logging.Level;
  * list is mutated without synchronization, following the plugin-wide convention
  * that mutable state is only touched from the server main thread (enable/disable,
  * event handlers, command execution). Do not call any method from an async task.</p>
+ *
+ * <p><b>Logging rule (Issue #50):</b> hook failures are logged consistently -
+ * <ul>
+ *   <li>{@link Level#SEVERE} when a hook is entirely unavailable: construction
+ *       ({@link NoClassDefFoundError} etc.) or {@code onEnable} failures;</li>
+ *   <li>{@link Level#WARNING} when a single hook invocation failed during
+ *       gameplay but core gameplay continues (spawn veto, death notification,
+ *       {@code isBossType} lookup, {@code onDisable} cleanup);</li>
+ *   <li>the {@link Throwable} is always passed as the last argument so the
+ *       stacktrace is recorded (Issue #42).</li>
+ * </ul>
+ * </p>
  */
 public final class BossHookManager {
 

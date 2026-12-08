@@ -7,8 +7,11 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
+import java.util.logging.Level;
 
 /**
  * Registry and lifecycle manager for {@link BossHook} implementations.
@@ -20,29 +23,68 @@ import java.util.Optional;
 public final class BossHookManager {
 
     private final BossProgressionPlugin plugin;
-    private final List<BossHook> hooks = new java.util.ArrayList<>();
+    private final List<BossHook> hooks = new ArrayList<>();
+
+    /**
+     * Extra hook factories consulted by {@link #discoverAndEnable()}. Production
+     * hooks (currently MythicMobs) are discovered via
+     * {@code PluginManager#isPluginEnabled(String)}; this list exists as a test
+     * seam so lifecycle/discovery behaviour can be exercised without real
+     * soft-dependencies (Issue #48/#49).
+     */
+    private final List<Supplier<BossHook>> hookFactories = new ArrayList<>();
 
     public BossHookManager(BossProgressionPlugin plugin) {
         this.plugin = plugin;
     }
 
     /**
+     * Test seam (package-private): adds a hook factory consulted during
+     * {@link #discoverAndEnable()} (Issue #48).
+     */
+    void addHookFactory(Supplier<BossHook> factory) {
+        hookFactories.add(factory);
+    }
+
+    /**
      * Discovers and enables all available hooks based on installed plugins.
+     *
+     * <p>Hook construction happens inside a {@code try/catch(Throwable)} guard
+     * (Issue #40): a constructor that fails - e.g. with a
+     * {@link NoClassDefFoundError} because a soft-dependency's classes are
+     * missing at runtime - logs a warning and skips that hook instead of
+     * breaking plugin bootstrap.</p>
      */
     public void discoverAndEnable() {
         PluginManager pm = plugin.getServer().getPluginManager();
 
+        List<Supplier<BossHook>> candidates = new ArrayList<>(hookFactories);
         if (pm.isPluginEnabled("MythicMobs")) {
-            hooks.add(new MythicMobsHook());
+            candidates.add(MythicMobsHook::new);
         }
         // Future hooks: check other soft-depends here.
+
+        for (Supplier<BossHook> factory : candidates) {
+            BossHook hook;
+            try {
+                hook = factory.get();
+            } catch (Throwable t) {
+                // Issue #40: construction failure must never break bootstrap.
+                // SEVERE per the Issue #50 rule: the hook is entirely unavailable.
+                plugin.getLogger().log(Level.SEVERE,
+                        "Failed to construct boss hook; skipping it.", t);
+                continue;
+            }
+            hooks.add(hook);
+        }
 
         for (BossHook hook : hooks) {
             try {
                 hook.onEnable(plugin);
                 plugin.getLogger().info("Enabled boss hook: " + hook.id());
             } catch (Throwable t) {
-                plugin.getLogger().severe("Failed to enable boss hook " + hook.id() + ": " + t.getMessage());
+                plugin.getLogger().log(Level.SEVERE,
+                        "Failed to enable boss hook " + hook.id() + ".", t);
             }
         }
     }

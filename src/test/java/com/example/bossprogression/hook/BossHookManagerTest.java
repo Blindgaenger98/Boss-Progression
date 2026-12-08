@@ -11,6 +11,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Fix-12h (F1): every hook invocation - including {@code isBossType} - must be
@@ -100,6 +101,23 @@ class BossHookManagerTest extends PluginTestBase {
                 "a hook throwing in isBossType must not propagate out of anyVetoSpawn");
 
         assertFalse(veto, "a crashed hook must not veto the spawn");
+    }
+
+    @Test
+    void discoverAndEnableSkipsHookWhoseConstructionFails() {
+        // Issue #40/#48: hook construction used to run outside any guard, so a
+        // NoClassDefFoundError (e.g. soft-dependency classes missing at runtime)
+        // broke plugin bootstrap. Discovery must survive and skip the hook.
+        plugin.hookManager().addHookFactory(() -> {
+            throw new NoClassDefFoundError("simulated missing dependency");
+        });
+
+        assertDoesNotThrow(
+                () -> plugin.hookManager().discoverAndEnable(),
+                "a failing hook constructor must not propagate out of discoverAndEnable");
+        assertFalse(plugin.hookManager().hasHooks(),
+                "the hook whose construction failed must not be registered");
+        assertTrue(plugin.isEnabled(), "the plugin must remain enabled after a hook construction failure");
     }
 
     @Test

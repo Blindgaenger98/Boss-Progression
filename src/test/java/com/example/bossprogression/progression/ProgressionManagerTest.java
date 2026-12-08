@@ -150,8 +150,34 @@ class ProgressionManagerTest extends PluginTestBase {
                 "chat message must carry the translated color codes of the boss name");
         Component actionbar = player.nextActionBar();
         assertNotNull(actionbar, "an actionbar must be sent alongside the chat message");
-        assertEquals(chat, LegacyComponentSerializer.legacySection().serialize(actionbar),
-                "actionbar must carry the same message text as the chat broadcast");
+        // Issue #38: the actionbar carries the same message text as the chat
+        // broadcast but WITHOUT the chat prefix (plain(), not raw()).
+        String expectedPlain = plugin.messages().plain("boss-killed.global",
+                Map.of("boss", tier1.displayName(), "tier", "1"));
+        LegacyComponentSerializer legacy = LegacyComponentSerializer.legacySection();
+        assertEquals(legacy.serialize(legacy.deserialize(expectedPlain)),
+                legacy.serialize(actionbar),
+                "actionbar must carry the chat message text, prefix-free");
+    }
+
+    @Test
+    void advanceActionbarCarriesNoChatPrefix() {
+        // Issue #38: the actionbar must not leak the configured chat prefix
+        // (messages.yml prefix: "&8[&6BossProgress&8] ").
+        PlayerMock player = server.addPlayer("Watcher");
+        BossTier tier1 = plugin.configManager().getTier(1);
+        assertNotNull(tier1);
+
+        manager().advance();
+
+        String chat = player.nextMessage();
+        assertTrue(chat.contains("BossProgress"),
+                "precondition: the chat broadcast carries the prefix");
+        Component actionbar = player.nextActionBar();
+        assertNotNull(actionbar, "an actionbar must be sent alongside the chat message");
+        String actionbarText = LegacyComponentSerializer.legacySection().serialize(actionbar);
+        assertFalse(actionbarText.contains("BossProgress"),
+                "the actionbar must be prefix-free");
     }
     
     @Test

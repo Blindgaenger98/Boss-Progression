@@ -69,8 +69,10 @@ public final class ProgressionManager {
         plugin.messages().broadcast(globalMessageKey(defeated), placeholders);
         
         // Actionbar: the same message text as a legacy-serialized component.
+        // Issue #38: plain() — the actionbar must NOT carry the chat prefix
+        // (raw() would leak it into the actionbar).
         Component actionbar = LegacyComponentSerializer.legacySection().deserialize(
-                plugin.messages().raw(globalMessageKey(defeated), placeholders));
+                plugin.messages().plain(globalMessageKey(defeated), placeholders));
         for (var player : plugin.getServer().getOnlinePlayers()) {
             // Disconnect guard (Issue #34): skip players who quit mid-iteration.
             if (player.isOnline()) {

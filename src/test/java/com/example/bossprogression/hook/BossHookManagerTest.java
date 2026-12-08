@@ -90,6 +90,27 @@ class BossHookManagerTest extends PluginTestBase {
         }
     }
 
+    /** Hook whose {@code onDisable} throws - must not break shutdown (Issue #49). */
+    private static final class ThrowingDisableHook implements BossHook {
+        boolean disableCalled;
+
+        @Override
+        public String id() {
+            return "disable-throwing-test";
+        }
+
+        @Override
+        public void onEnable(BossProgressionPlugin plugin) {
+            // no-op
+        }
+
+        @Override
+        public void onDisable() {
+            disableCalled = true;
+            throw new IllegalStateException("simulated disable crash");
+        }
+    }
+
     /**
      * Runs {@code action} with an in-memory handler attached to the plugin logger
      * and returns the captured {@link java.util.logging.LogRecord}s.
@@ -315,6 +336,73 @@ class BossHookManagerTest extends PluginTestBase {
 
         assertTrue(recording.deathCalled,
                 "the loop must continue past a throwing hook and notify later hooks");
+    }
+
+    @Test
+    void discoverAndEnableEnablesHooksFromFactories() {
+        // Issue #49(a): discovery via the package-private factory seam - the
+        // produced hook must be registered and enabled.
+        RecordingHook hook = new RecordingHook();
+        plugin.hookManager().addHookFactory(() -> hook);
+
+        plugin.hookManager().discoverAndEnable();
+
+        assertTrue(plugin.hookManager().hasHooks(), "the discovered hook must be registered");
+        assertEquals(1, plugin.hookManager().hookCount());
+    }
+
+    @Test
+    void discoverAndEnableSurvivesThrowingOnEnable() {
+        // Issue #49(a): a hook whose onEnable throws must not break discovery;
+        // remaining hooks are still enabled.
+        plugin.hookManager().addHookFactory(() -> new BossHook() {
+            @Override
+            public String id() {
+                return "enable-throwing-test";
+            }
+
+            @Override
+            public void onEnable(BossProgressionPlugin plugin) {
+                throw new IllegalStateException("simulated enable crash");
+            }
+        });
+        RecordingHook healthy = new RecordingHook();
+        plugin.hookManager().addHookFactory(() -> healthy);
+
+        assertDoesNotThrow(plugin.hookManager()::discoverAndEnable,
+                "a throwing onEnable must not propagate out of discoverAndEnable");
+        assertEquals(2, plugin.hookManager().hookCount(),
+                "both hooks stay registered even if one fails to enable");
+    }
+
+    @Test
+    void disableAllSwallowsThrowingOnDisableAndClearsHooks() {
+        // Issue #49(b): a throwing onDisable must not break shutdown, and the
+        // hook must still be removed from the registry.
+        ThrowingDisableHook hook = new ThrowingDisableHook();
+        plugin.hookManager().registerHook(hook);
+
+        assertDoesNotThrow(plugin.hookManager()::disableAll,
+                "a throwing onDisable must not propagate out of disableAll");
+
+        assertTrue(hook.disableCalled, "onDisable must still be invoked");
+        assertFalse(plugin.hookManager().hasHooks(), "disableAll must clear the registry");
+        assertEquals(0, plugin.hookManager().hookCount());
+    }
+
+    @Test
+    void hasHooksReflectsAllLifecycleStates() {
+        // Issue #49(d): empty -> one -> multiple -> all disabled.
+        assertFalse(plugin.hookManager().hasHooks(), "no hooks registered initially");
+
+        plugin.hookManager().registerHook(new RecordingHook());
+        assertTrue(plugin.hookManager().hasHooks(), "one registered hook");
+
+        plugin.hookManager().registerHook(new ClaimingHook());
+        assertTrue(plugin.hookManager().hasHooks(), "multiple registered hooks");
+
+        plugin.hookManager().disableAll();
+        assertFalse(plugin.hookManager().hasHooks(), "after disableAll no hooks remain");
     }
 
     @Test

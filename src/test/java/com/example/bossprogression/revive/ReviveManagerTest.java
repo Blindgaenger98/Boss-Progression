@@ -166,6 +166,37 @@ class ReviveManagerTest extends PluginTestBase {
         assertEquals(actor.getLocation().getBlockZ(), destination.getBlockZ());
     }
 
+    /**
+     * R2-R3-7 (Issue #27, point 3): a revive item that lives exclusively on
+     * the actor's cursor does not count — the dry check scans storage
+     * contents only, so the revive fails with NO_ITEM. This complements
+     * {@code ReviveItemValidatorTest#consumeOneIgnoresItemOnlyOnCursor} by
+     * covering the wiring through {@link ReviveManager#revive}: no partial
+     * side effect (the victim is not teleported and stays dead).
+     */
+    @Test
+    void cursorOnlyReviveItemDoesNotCount() {
+        PlayerMock victim = addDeadPlayer("Victim");
+        PlayerMock actor = server.addPlayer("Healer");
+        // The revive item lives exclusively on the cursor, storage stays empty.
+        actor.setItemOnCursor(reviveItem());
+        Location victimBefore = victim.getLocation().clone();
+
+        ReviveManager.ReviveResult result =
+                manager().revive(victim, actor, new Location(world, 10, 64, 10), false);
+
+        assertEquals(ReviveManager.ReviveResult.NO_ITEM, result);
+        assertTrue(plugin.dataStore().isDead(victim.getUniqueId()),
+                "a cursor-only revive item must not revive the target");
+        // No partial side effect: the victim was not teleported ...
+        assertEquals(victimBefore.getX(), victim.getLocation().getX());
+        assertEquals(victimBefore.getY(), victim.getLocation().getY());
+        assertEquals(victimBefore.getZ(), victim.getLocation().getZ());
+        // ... and the cursor item is untouched.
+        assertNotNull(actor.getItemOnCursor());
+        assertEquals(1, actor.getItemOnCursor().getAmount());
+    }
+
     @Test
     void failedTeleportDoesNotConsumeItemAndPlayerStaysDead() {
         PlayerMock victim = addDeadPlayer("Victim");

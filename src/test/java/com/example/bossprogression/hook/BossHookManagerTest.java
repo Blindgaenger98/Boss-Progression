@@ -62,6 +62,64 @@ class BossHookManagerTest extends PluginTestBase {
         }
     }
 
+    /** Hook that claims WARDEN and throws in both onBossSpawn and onBossDeath (Issue #46). */
+    private static final class CallbackThrowingHook implements BossHook {
+        @Override
+        public String id() {
+            return "callback-throwing-test";
+        }
+
+        @Override
+        public void onEnable(BossProgressionPlugin plugin) {
+            // no-op
+        }
+
+        @Override
+        public boolean isBossType(org.bukkit.entity.EntityType type) {
+            return type == org.bukkit.entity.EntityType.WARDEN;
+        }
+
+        @Override
+        public boolean onBossSpawn(org.bukkit.entity.Entity entity, BossTier tier) {
+            throw new IllegalStateException("simulated spawn crash");
+        }
+
+        @Override
+        public void onBossDeath(org.bukkit.entity.Entity entity, BossTier tier) {
+            throw new IllegalStateException("simulated death crash");
+        }
+    }
+
+    /**
+     * Runs {@code action} with an in-memory handler attached to the plugin logger
+     * and returns the captured {@link java.util.logging.LogRecord}s.
+     */
+    private java.util.List<java.util.logging.LogRecord> captureLogs(Runnable action) {
+        java.util.List<java.util.logging.LogRecord> records = new java.util.ArrayList<>();
+        java.util.logging.Handler handler = new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        java.util.logging.Logger logger = plugin.getLogger();
+        logger.addHandler(handler);
+        try {
+            action.run();
+        } finally {
+            logger.removeHandler(handler);
+        }
+        return records;
+    }
+
     private BossTier tier1() {
         return plugin.configManager().getTier(1);
     }
@@ -210,5 +268,41 @@ class BossHookManagerTest extends PluginTestBase {
         assertDoesNotThrow(
                 () -> plugin.hookManager().onBossDeath(warden, tier1()),
                 "a hook throwing in isBossType must not propagate out of onBossDeath");
+    }
+
+    @Test
+    void anyVetoSpawnCatchesThrowingOnBossSpawnAndLogsWarning() {
+        // Issue #46: the guard must also cover exceptions thrown by the hook
+        // callback itself (not only isBossType), and log a WARNING with the
+        // throwable so core spawn handling continues.
+        plugin.hookManager().registerHook(new CallbackThrowingHook());
+        WardenMock warden = new WardenMock(server, java.util.UUID.randomUUID());
+
+        java.util.List<java.util.logging.LogRecord> logs = captureLogs(() -> {
+            boolean veto = assertDoesNotThrow(
+                    () -> plugin.hookManager().anyVetoSpawn(warden, tier1()),
+                    "a hook throwing in onBossSpawn must not propagate out of anyVetoSpawn");
+            assertFalse(veto, "a crashed hook must not veto the spawn");
+        });
+
+        assertTrue(logs.stream().anyMatch(r -> r.getLevel() == java.util.logging.Level.WARNING
+                        && r.getThrown() instanceof IllegalStateException),
+                "a WARNING with the hook throwable must be logged");
+    }
+
+    @Test
+    void onBossDeathCatchesThrowingOnBossDeathAndLogsWarning() {
+        // Issue #46: same guard coverage for the death callback path.
+        plugin.hookManager().registerHook(new CallbackThrowingHook());
+        WardenMock warden = new WardenMock(server, java.util.UUID.randomUUID());
+
+        java.util.List<java.util.logging.LogRecord> logs = captureLogs(
+                () -> assertDoesNotThrow(
+                        () -> plugin.hookManager().onBossDeath(warden, tier1()),
+                        "a hook throwing in onBossDeath must not propagate out of onBossDeath"));
+
+        assertTrue(logs.stream().anyMatch(r -> r.getLevel() == java.util.logging.Level.WARNING
+                        && r.getThrown() instanceof IllegalStateException),
+                "a WARNING with the hook throwable must be logged");
     }
 }

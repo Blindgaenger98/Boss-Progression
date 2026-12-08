@@ -131,6 +131,35 @@ class BossDeathListenerTest extends PluginTestBase {
     }
 
     @Test
+    void dropMessageTranslatesItemNameColorCodesExactlyOnce() {
+        // Issue #37: the item display name must not be color-converted a
+        // second time inside BossDeathListener — '&' codes are translated
+        // exactly once by Messages#raw, and a non-color '&' must survive as
+        // a literal '&' (the old replace('&','§') corrupted it to '§').
+        plugin.getConfig().set("boss-tiers.warden.revive-item.display-name", "&6Sword & Shield");
+        plugin.saveConfig();
+        assertTrue(plugin.configManager().load());
+
+        PlayerMock player = server.addPlayer("Watcher");
+        WardenMock warden = new WardenMock(server, UUID.randomUUID());
+
+        List<Item> dropped = kill(warden);
+        assertEquals(1, dropped.size(), "Revive item must be dropped");
+
+        // First message: global broadcast from advance(); second: drop message.
+        player.nextMessage(); // consume global broadcast
+        String dropMsg = player.nextMessage();
+
+        String expected = plugin.messages().raw("boss-killed.drop-message",
+                Map.of("item", "\u00a76Sword & Shield"));
+        LegacyComponentSerializer legacy = LegacyComponentSerializer.legacySection();
+        assertEquals(legacy.serialize(legacy.deserialize(expected)), dropMsg,
+                "color codes of the item name must be translated exactly once");
+        assertTrue(dropMsg.contains("Sword & Shield"),
+                "a non-color '&' in the item name must survive untouched");
+    }
+
+    @Test
     void hookKillingAnotherBossInsideCallbackAdvancesOnlyOnce() {
         // A hook kills another warden synchronously inside its onBossDeath
         // callback (nested death event). The nested kill legitimately advances

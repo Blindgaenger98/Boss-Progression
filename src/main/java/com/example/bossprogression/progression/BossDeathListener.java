@@ -88,6 +88,10 @@ public final class BossDeathListener implements Listener {
 
     /** Human-readable name of the revive item, used in chat messages. */
     private String itemDisplayName(BossTier tier) {
-        return tier.reviveItem().displayNameOrMaterialName().replace('&', '\u00a7');
+        // Issue #37: return the configured value verbatim ('&' codes included).
+        // The final message is color-translated exactly once by Messages#raw;
+        // a second replace('&', '§') here would corrupt non-color '&'
+        // characters and double-translate already-converted codes.
+        return tier.reviveItem().displayNameOrMaterialName();
     }
 }

@@ -12,6 +12,39 @@ Plan für die Umsetzung von `update.md` im BossProgression-Plugin (Paper 26.3 / 
 | Raid-Revive-Item | An **jeden Gewinner** ins Inventar (`RaidFinishEvent#getWinners()`), bei vollem Inventar als Ground-Drop am `Raid#getLocation()` |
 | `required-raid-waves` | **Mindestwellen-Schwelle**: Sieg zählt nur, wenn `Raid#getTotalWaves() >= required-raid-waves` |
 
+## Hook-Framework: Design-Notes (Review R2-R4B, Issues #44/#51)
+
+### Erreichbarkeit eines "config-tier-only"-Vetos (Issue #51)
+
+Das OR-Veto-Modell in `BossHookManager#anyVetoSpawn` (ein veto-ender Hook → Gesamt-Veto,
+`SpawnGuardListener` cancelnt das Event) bleibt unverändert. Ein **tier-kontextuelles
+Veto** ("dieser Hook vetotiert nur bestimmte Tiers") ist ohne API-Änderung erreichbar:
+
+- `BossHook#onBossSpawn(Entity, BossTier)` erhält bereits den vollständigen
+  `BossTier`-Kontext (`tierNumber`, `type`, `id`, …). Ein Hook entscheidet pro Aufruf:
+  `return tier.tierNumber() <= 2;` vetotiert nur Tiers 1–2, alle anderen Spawns laufen
+  weiter. Damit ist ein reines config-tier-only-Veto (Hook liest seine eigene Config und
+  vetotiert nur die entsprechenden Tiers) in Phase 2 ohne Signaturänderung darstellbar.
+- Ein `false` eines Hooks überstimmt ein `true` eines anderen Hooks **nie** (OR-Semantik:
+  einmal `true` → sofortiges Veto, Kurzschluss in der Manager-Schleife).
+- Falls Phase 2 mehr Kontext braucht (z. B. `TierType`-Enum statt `BossTier`), ist
+  `BossTier` bereits um `type` erweiterbar (siehe Modell-Änderungen oben) — keine
+  breaking change an der Hook-SPI nötig.
+
+### `hookFor` als Extension-Point (Issue #44)
+
+`BossHookManager#hookFor(EntityType)` ist der bewusste Auswahlpunkt für
+hook-spezifisches Verhalten in Phase 2 (z. B. Auflösung, welche Integration einen
+Custom-Entity-Typ besitzt). Phase-2-Code soll über `hookFor`/`isBossType` arbeiten
+statt Hook-Code direkt aus dem Core aufzurufen — so bleibt die Invariante
+"ein kaputter Hook bricht den Kern nie" (alle Aufrufe im Manager sind
+`try/catch(Throwable)`-guardt, s. auch Log-Level-Regel in `BossHookManager`).
+
+### Thread-Modell
+
+`BossHookManager` ist main-thread-only (siehe Klassen-Javadoc, Issue #43); Phase-2-Hooks
+dürfen aus ihren Listeners heraus nur aufrufen, was der Server-Main-Thread garantiert.
+
 ## Verifizierte API-Fakten (Paper 26.3 Javadoc)
 
 - `RaidTriggerEvent` (`org.bukkit.event.raid`): **cancellable**, Ctor `(Raid, World, Player)`, `getPlayer()`.

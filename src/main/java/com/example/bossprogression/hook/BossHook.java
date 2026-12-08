@@ -36,6 +36,16 @@ public interface BossHook {
     /**
      * Called when a boss entity managed by this hook spawns.
      *
+     * <p>The {@code tier} argument carries the full {@link BossTier} context
+     * (tier number, type, id), so a hook can implement a <em>config-tier-only
+     * veto</em>: return {@code true} only for the tiers it wants to block and
+     * {@code false} for all others (Phase-2 design note, Issue #51 - see
+     * {@code plans/phase2-progression-extension-plan.md}). The manager
+     * aggregates vetoes with OR semantics; a {@code false} never overrides
+     * another hook's veto.</p>
+     *
+     * @param tier the configured boss tier of the spawning entity (never null on
+     *             the core spawn path)
      * @return {@code true} to veto the spawn (core will cancel the event).
      */
     default boolean onBossSpawn(Entity entity, BossTier tier) {

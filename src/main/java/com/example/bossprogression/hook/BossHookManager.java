@@ -178,7 +178,14 @@ public final class BossHookManager {
         return Optional.empty();
     }
 
-    /** @return {@code true} if any hook vetoes the spawn of the given boss entity. */
+    /**
+     * @return {@code true} if any hook vetoes the spawn of the given boss entity.
+     *
+     * <p>Vetoes are OR-aggregated across all hooks. Because every hook receives
+     * the {@link BossTier} context, tier-conditional ("config-tier-only") vetoes
+     * are reachable without an API change: a hook simply returns {@code true}
+     * only for the tiers it wants to block (Phase-2 design note, Issue #51).</p>
+     */
     public boolean anyVetoSpawn(Entity entity, BossTier tier) {
         for (BossHook hook : hooks) {
             try {

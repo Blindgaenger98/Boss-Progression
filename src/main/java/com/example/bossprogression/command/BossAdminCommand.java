@@ -90,16 +90,18 @@ public final class BossAdminCommand implements TabExecutor {
             plugin.messages().send(sender, "usage.bossadmin-revive");
             return;
         }
+        // Issue #29: reject non-player senders BEFORE looking up the target
+        // name, so the console gets the clear "player-only" message instead of
+        // a confusing "unknown player" message for an unknown target.
+        if (!(sender instanceof Player actor)) {
+            plugin.messages().send(sender, "player-only");
+            return;
+        }
         Player target = Bukkit.getPlayerExact(args[1]);
         if (target == null) {
             plugin.messages().send(sender, "unknown-player", Map.of("player", args[1]));
             return;
         }
-        if (!(sender instanceof Player)) {
-            plugin.messages().send(sender, "player-only");
-            return;
-        }
-        Player actor = (Player) sender;
 
         ReviveManager reviveManager = plugin.reviveManager();
         Location destination = reviveManager.resolveDestination(target, actor);

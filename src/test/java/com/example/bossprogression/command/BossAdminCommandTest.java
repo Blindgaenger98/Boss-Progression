@@ -182,6 +182,34 @@ class BossAdminCommandTest extends PluginTestBase {
     }
 
     @Test
+    void reviveFromConsoleReportsPlayerOnlyInsteadOfUnknownPlayer() {
+        // Issue #29: the sender-type check must run before the target lookup,
+        // so the console receives the clear "player-only" message (before the
+        // fix an unknown target name produced a confusing "unknown player"
+        // message for console callers).
+        CommandResult result = server.executeConsole("bossadmin", "revive", "Ghost");
+
+        assertEquals(LegacyComponentSerializer.legacySection()
+                        .deserialize(plugin.messages().raw("player-only")),
+                result.getSender().nextComponentMessage());
+        assertNull(result.getSender().nextComponentMessage());
+    }
+
+    @Test
+    void reviveUnknownTargetFromPlayerReportsUnknownPlayer() {
+        // Issue #29 (complementary): for a player sender the target lookup
+        // still runs and reports the unknown name.
+        PlayerMock admin = admin();
+
+        CommandResult result = server.execute("bossadmin", admin, "revive", "Ghost");
+
+        assertEquals(LegacyComponentSerializer.legacySection().deserialize(
+                        plugin.messages().raw("unknown-player", Map.of("player", "Ghost"))),
+                admin.nextComponentMessage());
+        assertNull(admin.nextComponentMessage());
+    }
+
+    @Test
     void forceReviveRunsThroughCentralReviveManagerAccessor() {
         // F3: /bossadmin revive must use the central plugin.reviveManager()
         // instance (created once in onEnable) instead of its own ad-hoc one.

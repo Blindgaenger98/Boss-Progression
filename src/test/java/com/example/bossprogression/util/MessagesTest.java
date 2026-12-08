@@ -84,6 +84,22 @@ class MessagesTest extends PluginTestBase {
     }
 
     /**
+     * 4b. Issue #36 regression: {@code $} and {@code \} sequences inside
+     * placeholder values must be inserted verbatim. {@code Matcher#appendReplacement}
+     * would otherwise interpret them as group references / escapes unless the
+     * value passes through {@code Matcher#quoteReplacement}.
+     */
+    @Test
+    void substitutionInsertsDollarAndBackslashValuesLiterally() {
+        String out = messages().raw("unknown-player", Map.of("player", "a$b\\c"));
+        assertEquals("§8[§6BossProgress§8] §cUnknown player: a$b\\c", out);
+
+        // Same guarantee through the placeholder-carrying plain() overload.
+        String plain = messages().plain("unknown-player", Map.of("player", "a$b\\c"));
+        assertEquals("§cUnknown player: a$b\\c", plain);
+    }
+
+    /**
      * 5. Both {@code raw(...)} and {@code plain(...)} translate {@code &}
      * color codes to {@code §}; the documented difference is that {@code raw}
      * prepends the configured prefix while {@code plain} does not (plain is

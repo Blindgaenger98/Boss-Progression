@@ -110,7 +110,7 @@ public final class BossAdminCommand implements TabExecutor {
         // In force mode the dead/self/item checks are bypassed inside ReviveManager,
         // so the only outcomes are SUCCESS or NOT_DEAD (teleport failure, Fix-12b).
         switch (result) {
-            case NOT_DEAD -> plugin.messages().send(sender, "permadeath.self-already-alive",
+            case NOT_DEAD -> plugin.messages().send(sender, "permadeath.target-not-dead",
                     Map.of("player", target.getName()));
             case SUCCESS -> plugin.getLogger().info("Admin " + actor.getName()
                     + " force-revived " + target.getName());

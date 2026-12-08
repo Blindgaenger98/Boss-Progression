@@ -46,7 +46,7 @@ permadeath:
   revived-by: "&a{player} has been revived."
   no-item: "&cYou don't have the required revive item for the current tier."
   no-dead-players: "&cThere are no fallen players to revive."
-  self-already-alive: "&c{player} is not dead."
+  target-not-dead: "&c{player} is not dead."
   cannot-revive-self: "&cYou cannot revive yourself."
 
 altar:

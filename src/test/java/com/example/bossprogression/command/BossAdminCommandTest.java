@@ -111,7 +111,7 @@ class BossAdminCommandTest extends PluginTestBase {
         assertTrue(plugin.dataStore().isDead(target.getUniqueId()),
                 "a failed teleport must not mark the target alive");
         assertEquals(LegacyComponentSerializer.legacySection().deserialize(plugin.messages().raw(
-                "permadeath.self-already-alive", Map.of("player", "Stranded"))), admin.nextComponentMessage());
+                "permadeath.target-not-dead", Map.of("player", "Stranded"))), admin.nextComponentMessage());
         assertNull(admin.nextComponentMessage());
     }
 

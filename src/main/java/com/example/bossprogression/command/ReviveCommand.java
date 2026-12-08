@@ -49,7 +49,7 @@ public final class ReviveCommand implements TabExecutor {
             return true;
         }
         if (!plugin.dataStore().isDead(target.getUniqueId())) {
-            plugin.messages().send(player, "permadeath.self-already-alive",
+            plugin.messages().send(player, "permadeath.target-not-dead",
                     java.util.Map.of("player", target.getName()));
             return true;
         }
@@ -58,7 +58,7 @@ public final class ReviveCommand implements TabExecutor {
         ReviveManager.ReviveResult result = reviveManager.revive(
                 target, player, reviveManager.resolveDestination(target, player), false);
         switch (result) {
-            case NOT_DEAD -> plugin.messages().send(player, "permadeath.self-already-alive",
+            case NOT_DEAD -> plugin.messages().send(player, "permadeath.target-not-dead",
                     java.util.Map.of("player", target.getName()));
             case NO_ITEM -> plugin.messages().send(player, "permadeath.no-item");
             case SUCCESS -> { /* handled inside ReviveManager */ }

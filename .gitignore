@@ -14,3 +14,7 @@ target/
 Thumbs.db
 .roo/mcp.json
 
+# Build-/Diagnostic artifacts
+build-*.log
+scripts/
+

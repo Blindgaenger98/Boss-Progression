@@ -77,6 +77,61 @@ class BossHookManagerTest extends PluginTestBase {
         assertSame(hook, found.get());
     }
 
+    /** Hook that claims WARDEN but never vetoes; records spawn/death callbacks (Issues #45-#47). */
+    private static final class RecordingHook implements BossHook {
+        boolean spawnCalled;
+        boolean deathCalled;
+
+        @Override
+        public String id() {
+            return "recording-test";
+        }
+
+        @Override
+        public void onEnable(BossProgressionPlugin plugin) {
+            // no-op
+        }
+
+        @Override
+        public boolean isBossType(org.bukkit.entity.EntityType type) {
+            return type == org.bukkit.entity.EntityType.WARDEN;
+        }
+
+        @Override
+        public boolean onBossSpawn(org.bukkit.entity.Entity entity, BossTier tier) {
+            spawnCalled = true;
+            return false;
+        }
+
+        @Override
+        public void onBossDeath(org.bukkit.entity.Entity entity, BossTier tier) {
+            deathCalled = true;
+        }
+    }
+
+    @Test
+    void anyVetoSpawnReturnsTrueWhenHookVetoes() {
+        // Issue #45: positive veto path - the OR-aggregated veto must block.
+        plugin.hookManager().registerHook(new ClaimingHook());
+        WardenMock warden = new WardenMock(server, java.util.UUID.randomUUID());
+
+        assertTrue(plugin.hookManager().anyVetoSpawn(warden, tier1()),
+                "a hook returning true from onBossSpawn must veto the spawn");
+    }
+
+    @Test
+    void anyVetoSpawnReturnsFalseWhenHookDoesNotVeto() {
+        // Issue #45 (control): a claiming hook that does not veto must not block,
+        // but its onBossSpawn must still be invoked.
+        RecordingHook hook = new RecordingHook();
+        plugin.hookManager().registerHook(hook);
+        WardenMock warden = new WardenMock(server, java.util.UUID.randomUUID());
+
+        assertFalse(plugin.hookManager().anyVetoSpawn(warden, tier1()),
+                "a non-vetoing hook must not block the spawn");
+        assertTrue(hook.spawnCalled, "onBossSpawn must be invoked for a claimed entity");
+    }
+
     @Test
     void hookForCatchesThrowingIsBossType() {
         // F1: isBossType ran outside the guard before the fix; a throwing hook

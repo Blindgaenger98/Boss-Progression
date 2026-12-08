@@ -39,25 +39,31 @@ public final class Messages {
 
     /** Raw message with prefix and color codes translated. */
     public String raw(String key) {
-        String value = yaml.getString(key, "&cMissing message: " + key);
-        return prefix() + ChatColor.translateAlternateColorCodes('&', value);
+        // Issue #35: bind the yaml reference once so value and prefix are read
+        // from the same snapshot — a concurrent reload can never mix versions.
+        YamlConfiguration y = this.yaml;
+        String value = y.getString(key, "&cMissing message: " + key);
+        return translatePrefix(y) + ChatColor.translateAlternateColorCodes('&', value);
     }
 
     /** Raw message with placeholders replaced and color codes translated. */
     public String raw(String key, Map<String, String> placeholders) {
-        String value = substitute(yaml.getString(key, "&cMissing message: " + key), placeholders);
-        return prefix() + ChatColor.translateAlternateColorCodes('&', value);
+        YamlConfiguration y = this.yaml;
+        String value = substitute(y.getString(key, "&cMissing message: " + key), placeholders);
+        return translatePrefix(y) + ChatColor.translateAlternateColorCodes('&', value);
     }
 
     /** Raw message without prefix, color codes translated (for GUI titles / item names). */
     public String plain(String key) {
-        String value = yaml.getString(key, "&cMissing message: " + key);
+        YamlConfiguration y = this.yaml;
+        String value = y.getString(key, "&cMissing message: " + key);
         return ChatColor.translateAlternateColorCodes('&', value);
     }
 
     /** Raw message without prefix, placeholders replaced, color codes translated. */
     public String plain(String key, Map<String, String> placeholders) {
-        String value = substitute(yaml.getString(key, "&cMissing message: " + key), placeholders);
+        YamlConfiguration y = this.yaml;
+        String value = substitute(y.getString(key, "&cMissing message: " + key), placeholders);
         return ChatColor.translateAlternateColorCodes('&', value);
     }
 
@@ -85,7 +91,16 @@ public final class Messages {
     }
 
     public String prefix() {
-        String p = yaml.getString("prefix", "");
+        return translatePrefix(this.yaml);
+    }
+
+    /**
+     * Translated prefix from the given yaml snapshot (Issue #35: callers that
+     * also read a message value must pass the same snapshot they read the
+     * value from, so a reload cannot mix value and prefix versions).
+     */
+    private static String translatePrefix(YamlConfiguration y) {
+        String p = y.getString("prefix", "");
         return ChatColor.translateAlternateColorCodes('&', p);
     }
 

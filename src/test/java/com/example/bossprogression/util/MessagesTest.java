@@ -6,7 +6,16 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -117,6 +126,64 @@ class MessagesTest extends PluginTestBase {
         assertEquals(
                 "§8[§6BossProgress§8] §cThis command can only be used by players.",
                 messages().raw("player-only", null));
+    }
+
+    /**
+     * Issue #35 regression: value and prefix must be read from the same yaml
+     * snapshot. A reload running concurrently must never produce a mixed
+     * output (old value + new prefix or vice versa). A reloader thread swaps
+     * messages.yml atomically between two versions; every {@code raw(...)}
+     * result must match one of the two consistent versions exactly. The
+     * assertion can therefore never fail spuriously — it only fails if the
+     * two reads come from different snapshots.
+     */
+    @Test
+    void rawNeverMixesValueAndPrefixAcrossConcurrentReload() throws Exception {
+        File messagesFile = new File(plugin.getDataFolder(), "messages.yml");
+        String oldYaml = "prefix: \"&r[OLD] \"\nrace-key: \"old-value\"\n";
+        String newYaml = "prefix: \"&r[NEW] \"\nrace-key: \"new-value\"\n";
+        String expectedOld = "\u00a7r[OLD] old-value";
+        String expectedNew = "\u00a7r[NEW] new-value";
+
+        swap(messagesFile, oldYaml);
+        messages().reload();
+        assertEquals(expectedOld, messages().raw("race-key"),
+                "precondition: the old yaml version must be active");
+
+        AtomicBoolean reloading = new AtomicBoolean(true);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<?> reloader = executor.submit(() -> {
+            while (reloading.get()) {
+                try {
+                    swap(messagesFile, newYaml);
+                    messages().reload();
+                    swap(messagesFile, oldYaml);
+                    messages().reload();
+                } catch (Exception ignored) {
+                    // keep the loop alive on transient IO errors
+                }
+            }
+        });
+        try {
+            for (int i = 0; i < 20_000; i++) {
+                String out = messages().raw("race-key");
+                assertTrue(out.equals(expectedOld) || out.equals(expectedNew),
+                        "value and prefix must come from the same yaml snapshot, got: " + out);
+            }
+        } finally {
+            reloading.set(false);
+            executor.shutdownNow();
+            executor.awaitTermination(2, TimeUnit.SECONDS);
+        }
+    }
+
+    /** Writes {@code content} to {@code file} via an atomic same-directory move. */
+    private static void swap(File file, String content) throws Exception {
+        Path target = file.toPath();
+        Path scratch = target.resolveSibling("messages-scratch.yml");
+        Files.writeString(scratch, content);
+        Files.move(scratch, target, StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE);
     }
 
     /**

@@ -51,11 +51,16 @@ class PluginLifecycleTest extends PluginTestBase {
         // invokes onEnable() itself, so a single call re-runs the whole startup.
         plugin.setEnabled(true);
 
-        // Exactly two plugin-owned tasks pending: the auto-save timer
-        // (scheduled by DataStore#load) and the structure poll task
-        // (StructureEventListener#startPolling).
-        assertEquals(2, pendingPluginTasks().size(),
-                "expected the auto-save timer and the structure poll task to be pending after (re)enable");
+        // Identify the periodic tasks by their origin instead of counting them
+        // (Issue #55): the auto-save timer's runnable is a DataStore method
+        // reference, the structure poll task's a StructureEventListener one.
+        // Adding or removing unrelated plugin-owned tasks no longer breaks
+        // this test, while the two invariants it actually checks stay covered.
+        List<BukkitTask> pending = pendingPluginTasks();
+        assertTrue(pending.stream().anyMatch(t -> runnableOriginatesFrom(t, DataStore.class)),
+                "the DataStore auto-save timer must be pending after (re)enable");
+        assertTrue(pending.stream().anyMatch(t -> runnableOriginatesFrom(t, StructureEventListener.class)),
+                "the StructureEventListener structure-poll task must be pending after (re)enable");
 
         // Mutate state the way gameplay would, then disable (the /reload path).
         plugin.dataStore().setCurrentBossTier(3);
@@ -167,6 +172,21 @@ class PluginLifecycleTest extends PluginTestBase {
         return server.getScheduler().getPendingTasks().stream()
                 .filter(task -> task.getOwner() == plugin)
                 .toList();
+    }
+
+    /**
+     * True when the task's runnable is a lambda/method reference declared in
+     * the given class. MockBukkit's {@link ScheduledTask} exposes the
+     * runnable, and lambda classes are named {@code <enclosingClass>$$Lambda...},
+     * so the runnable's class name identifies its origin. This lets tests
+     * assert on specific tasks (Issue #55) instead of on the exact number of
+     * pending plugin tasks.
+     */
+    private static boolean runnableOriginatesFrom(BukkitTask task, Class<?> origin) {
+        if (!(task instanceof ScheduledTask scheduled) || scheduled.getRunnable() == null) {
+            return false;
+        }
+        return scheduled.getRunnable().getClass().getName().startsWith(origin.getName() + "$$");
     }
 
     /** Runs {@code action} with a temporary log handler attached and returns all captured records. */

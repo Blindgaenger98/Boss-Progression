@@ -155,7 +155,16 @@ public final class BossHookManager {
         addHook(hook);
     }
 
-    /** @return the first hook that claims the given entity type, if any. */
+    /**
+     * @return the first hook that claims the given entity type, if any.
+     *
+     * <p><b>Phase-2 extension point (Issue #44):</b> this lookup is the deliberate
+     * selection point for hook-specific behaviour - e.g. resolving which third-party
+     * integration owns a custom entity type, or routing per-hook queries. Phase 2
+     * integrations should hang their behaviour off this method (via
+     * {@link BossHook#isBossType}) instead of having the core call hook code
+     * directly, keeping the "one broken hook never breaks core" invariant.</p>
+     */
     public Optional<BossHook> hookFor(EntityType type) {
         for (BossHook hook : hooks) {
             try {

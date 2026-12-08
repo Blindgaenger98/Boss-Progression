@@ -21,9 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>Fix-12j F8 (variant b): {@code /boss} shows the global progression state
  * only (there is no per-boss detail query in {@code ProgressionManager}), so
- * {@code onTabComplete} offers no suggestions in any case and is
- * permission-gated like {@code onCommand}; the {@code plugin.yml} usage line
- * was reduced to {@code /<command>} to match.
+ * {@code onTabComplete} offers no suggestions in any case; the {@code plugin.yml}
+ * usage line was reduced to {@code /<command>} to match.
+ *
+ * <p>Issue #31: the former {@code bossplugin.status} branch inside
+ * {@code onTabComplete} was dead code (every path returned the empty list)
+ * and has been removed - the real permission gate lives in {@code onCommand}.
  */
 class BossStatusCommandTest extends PluginTestBase {
 
@@ -43,6 +46,7 @@ class BossStatusCommandTest extends PluginTestBase {
 
         List<String> suggestions = bossCommand().onTabComplete(player, null, "boss", new String[0]);
 
+        // Issue #31: /boss has no suggestions regardless of permission.
         assertTrue(suggestions.isEmpty());
     }
 
@@ -123,6 +127,21 @@ class BossStatusCommandTest extends PluginTestBase {
                         plugin.messages().raw("boss-status.revive-item", Map.of("item", "SCULK_CATALYST"))),
                 result.getSender().nextComponentMessage());
         assertNull(result.getSender().nextComponentMessage());
+    }
+
+    @Test
+    void commandWorksWithoutExplicitPermissionAttachment() {
+        // Issue #31 (optional test from the finding): bossplugin.status defaults
+        // to true in plugin.yml, so a player without any explicit attachment can
+        // use /boss - the onCommand gate only fires on an explicit denial.
+        PlayerMock player = server.addPlayer("DefaultPerm");
+
+        CommandResult result = server.execute("boss", player, new String[0]);
+
+        int tier = plugin.progressionManager().getCurrentTier();
+        String expectedFirst = LegacyComponentSerializer.legacySection().deserialize(
+                plugin.messages().raw("boss-status.current-tier", Map.of("tier", String.valueOf(tier)))).toString();
+        assertEquals(expectedFirst, result.getSender().nextComponentMessage().toString());
     }
 
     @Test

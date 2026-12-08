@@ -54,10 +54,10 @@ public final class BossStatusCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        // /boss takes no arguments - offer no suggestions (permission-gated like onCommand).
-        if (!sender.hasPermission("bossplugin.status")) {
-            return Collections.emptyList();
-        }
+        // /boss takes no arguments, so there is nothing to suggest. (Issue #31:
+        // the former bossplugin.status branch here was dead code - every path
+        // returned the empty list anyway - and has been removed. The real
+        // permission gate lives in onCommand.)
         return Collections.emptyList();
     }
 }

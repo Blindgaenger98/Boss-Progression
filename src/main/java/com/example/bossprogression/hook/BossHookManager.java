@@ -19,6 +19,11 @@ import java.util.logging.Level;
  * <p>Phase 1 (vanilla only) registers no hooks; this manager is the extension point
  * for Phase 2 (MythicMobs). All hook invocations are guarded so that a failing hook
  * never interrupts core gameplay.</p>
+ *
+ * <p><b>Thread model (Issue #43):</b> all methods are main-thread-only. The hook
+ * list is mutated without synchronization, following the plugin-wide convention
+ * that mutable state is only touched from the server main thread (enable/disable,
+ * event handlers, command execution). Do not call any method from an async task.</p>
  */
 public final class BossHookManager {
 

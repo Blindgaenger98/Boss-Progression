@@ -75,7 +75,7 @@ public final class BossHookManager {
                         "Failed to construct boss hook; skipping it.", t);
                 continue;
             }
-            hooks.add(hook);
+            addHook(hook);
         }
 
         for (BossHook hook : hooks) {
@@ -87,6 +87,31 @@ public final class BossHookManager {
                         "Failed to enable boss hook " + hook.id() + ".", t);
             }
         }
+    }
+
+    /**
+     * Adds a hook unless one with the same {@link BossHook#id()} is already
+     * registered (Issue #41: idempotency - a double registration must not
+     * produce duplicate veto/callback invocations).
+     *
+     * @return {@code true} if the hook was added, {@code false} if a hook with
+     *         the same id was already registered.
+     */
+    private boolean addHook(BossHook hook) {
+        for (BossHook existing : hooks) {
+            if (existing.id().equals(hook.id())) {
+                plugin.getLogger().warning("Boss hook '" + hook.id()
+                        + "' is already registered; ignoring duplicate registration.");
+                return false;
+            }
+        }
+        hooks.add(hook);
+        return true;
+    }
+
+    /** Test seam (package-private): number of registered hooks (Issue #41/#49). */
+    int hookCount() {
+        return hooks.size();
     }
 
     public void disableAll() {
@@ -103,9 +128,14 @@ public final class BossHookManager {
     /**
      * Registers an additional hook at runtime (used by tests to inject fakes;
      * production hooks are discovered in {@link #discoverAndEnable()}).
+     *
+     * <p>Idempotent (Issue #41): registering a hook whose
+     * {@link BossHook#id()} is already registered is a no-op (logged as a
+     * warning), so double registration cannot cause duplicate veto or callback
+     * invocations.</p>
      */
     public void registerHook(BossHook hook) {
-        hooks.add(hook);
+        addHook(hook);
     }
 
     /** @return the first hook that claims the given entity type, if any. */

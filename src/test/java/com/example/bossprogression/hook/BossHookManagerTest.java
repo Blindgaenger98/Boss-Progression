@@ -9,6 +9,7 @@ import org.mockbukkit.mockbukkit.entity.WardenMock;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -101,6 +102,31 @@ class BossHookManagerTest extends PluginTestBase {
                 "a hook throwing in isBossType must not propagate out of anyVetoSpawn");
 
         assertFalse(veto, "a crashed hook must not veto the spawn");
+    }
+
+    @Test
+    void registerHookIsIdempotentByHookId() {
+        // Issue #41: double registration must not create duplicate entries
+        // (which would cause duplicate veto/callback invocations).
+        ClaimingHook hook = new ClaimingHook();
+        plugin.hookManager().registerHook(hook);
+        plugin.hookManager().registerHook(hook);                       // same instance
+        plugin.hookManager().registerHook(new ClaimingHook());        // same id, new instance
+
+        assertEquals(1, plugin.hookManager().hookCount(),
+                "a hook id may only be registered once");
+    }
+
+    @Test
+    void discoverAndEnableIsIdempotent() {
+        // Issue #41: calling discoverAndEnable twice must not duplicate hooks.
+        plugin.hookManager().addHookFactory(ClaimingHook::new);
+
+        plugin.hookManager().discoverAndEnable();
+        plugin.hookManager().discoverAndEnable();
+
+        assertEquals(1, plugin.hookManager().hookCount(),
+                "discovery must be idempotent - no duplicate hook entries");
     }
 
     @Test

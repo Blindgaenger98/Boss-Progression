@@ -271,6 +271,53 @@ class BossHookManagerTest extends PluginTestBase {
     }
 
     @Test
+    void anyVetoSpawnContinuesLoopAfterThrowingHook() {
+        // Issue #47: a throwing hook must not break iteration over the remaining
+        // hooks - the recording hook after it still has to be invoked.
+        plugin.hookManager().registerHook(new ThrowingHook());
+        RecordingHook recording = new RecordingHook();
+        plugin.hookManager().registerHook(recording);
+        WardenMock warden = new WardenMock(server, java.util.UUID.randomUUID());
+
+        boolean veto = assertDoesNotThrow(
+                () -> plugin.hookManager().anyVetoSpawn(warden, tier1()),
+                "a throwing hook must not propagate out of anyVetoSpawn");
+
+        assertFalse(veto, "no remaining hook vetoes in this setup");
+        assertTrue(recording.spawnCalled,
+                "the loop must continue past a throwing hook and invoke later hooks");
+    }
+
+    @Test
+    void anyVetoSpawnAggregatesOrVetoAcrossHookList() {
+        // Issue #47: OR-veto aggregation - a throwing hook first must not
+        // suppress a later hook's veto.
+        plugin.hookManager().registerHook(new ThrowingHook());
+        plugin.hookManager().registerHook(new ClaimingHook());
+        WardenMock warden = new WardenMock(server, java.util.UUID.randomUUID());
+
+        assertTrue(assertDoesNotThrow(
+                        () -> plugin.hookManager().anyVetoSpawn(warden, tier1())),
+                "a veto from any hook in the list must win (OR semantics)");
+    }
+
+    @Test
+    void onBossDeathContinuesLoopAfterThrowingHook() {
+        // Issue #47: same continuity guarantee for the death notification path.
+        plugin.hookManager().registerHook(new ThrowingHook());
+        RecordingHook recording = new RecordingHook();
+        plugin.hookManager().registerHook(recording);
+        WardenMock warden = new WardenMock(server, java.util.UUID.randomUUID());
+
+        assertDoesNotThrow(
+                () -> plugin.hookManager().onBossDeath(warden, tier1()),
+                "a throwing hook must not propagate out of onBossDeath");
+
+        assertTrue(recording.deathCalled,
+                "the loop must continue past a throwing hook and notify later hooks");
+    }
+
+    @Test
     void anyVetoSpawnCatchesThrowingOnBossSpawnAndLogsWarning() {
         // Issue #46: the guard must also cover exceptions thrown by the hook
         // callback itself (not only isBossType), and log a WARNING with the

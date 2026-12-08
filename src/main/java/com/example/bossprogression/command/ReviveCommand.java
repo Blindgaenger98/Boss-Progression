@@ -69,6 +69,11 @@ public final class ReviveCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        // Issue #30: gate tab completion on the command permission, consistent
+        // with onCommand - players without bossplugin.revive get no suggestions.
+        if (!sender.hasPermission("bossplugin.revive")) {
+            return List.of();
+        }
         if (args.length != 1) {
             return List.of();
         }

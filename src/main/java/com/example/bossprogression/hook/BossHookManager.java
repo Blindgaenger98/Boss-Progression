@@ -119,7 +119,7 @@ public final class BossHookManager {
             try {
                 hook.onDisable();
             } catch (Throwable t) {
-                plugin.getLogger().warning("Error disabling boss hook " + hook.id() + ": " + t.getMessage());
+                plugin.getLogger().log(Level.WARNING, "Error disabling boss hook " + hook.id() + ".", t);
             }
         }
         hooks.clear();
@@ -146,7 +146,7 @@ public final class BossHookManager {
                     return Optional.of(hook);
                 }
             } catch (Throwable t) {
-                plugin.getLogger().warning("Hook " + hook.id() + " threw on isBossType: " + t.getMessage());
+                plugin.getLogger().log(Level.WARNING, "Hook " + hook.id() + " threw on isBossType.", t);
             }
         }
         return Optional.empty();
@@ -160,7 +160,7 @@ public final class BossHookManager {
                     return true;
                 }
             } catch (Throwable t) {
-                plugin.getLogger().warning("Hook " + hook.id() + " threw on boss spawn: " + t.getMessage());
+                plugin.getLogger().log(Level.WARNING, "Hook " + hook.id() + " threw on boss spawn.", t);
             }
         }
         return false;
@@ -174,7 +174,7 @@ public final class BossHookManager {
                     hook.onBossDeath(entity, tier);
                 }
             } catch (Throwable t) {
-                plugin.getLogger().warning("Hook " + hook.id() + " threw on boss death: " + t.getMessage());
+                plugin.getLogger().log(Level.WARNING, "Hook " + hook.id() + " threw on boss death.", t);
             }
         }
     }
